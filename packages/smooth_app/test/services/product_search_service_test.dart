@@ -93,6 +93,16 @@ void main() {
       expect(hit.brands, <String>['Oreo', 'Mondelez']);
     });
 
+    test('turns taxonomy brand tags back into names (search API 31/12)', () {
+      final SearchHit hit = SearchHit.fromJson(<String, dynamic>{
+        'code': '41',
+        'brands': <String>['xx:maggi', 'xx:Ferrero', 'xx:ben-jerry-s', 'xx:Carame Blondie Bar', 'xx:m-s', 'xx:'],
+      });
+      expect(hit.brands, <String>['maggi', 'Ferrero', "Ben Jerry's", 'Carame Blondie Bar', 'M S']);
+      expect(SearchHit.brandName('xx:sundae-non-dairy-caramel-cafe'), 'Sundae Non Dairy Caramel Cafe');
+      expect(SearchHit.brandName('Nestlé'), 'Nestlé');
+    });
+
     test('only keeps valid Nutri-Score grades', () {
       expect(SearchHit.fromJson(_doc('5', grade: 'b')).nutriscoreGrade, 'b');
       expect(

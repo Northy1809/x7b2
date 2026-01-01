@@ -6,6 +6,7 @@ import 'package:openfoodfacts/openfoodfacts.dart';
 import 'package:smooth_app/data_models/product_list.dart';
 import 'package:smooth_app/database/abstract_dao.dart';
 import 'package:smooth_app/database/dao_product.dart';
+import 'package:smooth_app/database/dao_product_last_access.dart';
 import 'package:smooth_app/database/local_database.dart';
 
 /// "Total size" fake value for lists that are not partial/paged.
@@ -190,6 +191,12 @@ class DaoProductList extends AbstractDao {
     barcodes.add(barcode);
     final _BarcodeList newList = _BarcodeList.now(barcodes);
     await _put(getKey(productList), newList);
+    // Owned 31/12: a scan that lands in the history also gets its time, so
+    // Home and History show when it was scanned, not only products whose
+    // page was opened.
+    if (productList.listType == ProductListType.HISTORY) {
+      await DaoProductLastAccess(localDatabase).put(barcode);
+    }
   }
 
   Future<void> clear(final ProductList productList) async {

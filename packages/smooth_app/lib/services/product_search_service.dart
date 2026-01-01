@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// One product hit from Open Food Facts' search engine (search-a-licious).
@@ -48,7 +49,7 @@ class SearchHit {
       _ => const <dynamic>[],
     };
     final List<String> brands = brandValues
-        .map(_clean)
+        .map(_brand)
         .whereType<String>()
         .toList();
     final dynamic grade = json['nutriscore_grade'];
@@ -87,6 +88,33 @@ class SearchHit {
   /// Two hits that would look identical in a suggestion list.
   String get displayKey =>
       '${(name ?? '').toLowerCase().trim()}|${(firstBrand ?? '').toLowerCase().trim()}';
+
+  static final RegExp _tagPrefix = RegExp(r'^[a-z]{2}:');
+  static final RegExp _possessive = RegExp(r'(?<=[a-z]{2})-s(?=-|$)');
+
+  /// 31/12: search.openfoodfacts.org now sends brands as taxonomy tags,
+  /// "xx:maggi", "xx:Ferrero", "xx:ben-jerry-s". Shown raw they read
+  /// "Xx:maggi" and the owner lookup misses them. The prefix goes, and a
+  /// lowercase slug gets its words (and its "'s") back: "Ben Jerry's".
+  @visibleForTesting
+  static String? brandName(final dynamic value) => _brand(value);
+
+  static String? _brand(final dynamic value) {
+    final String? raw = _clean(value);
+    if (raw == null || !_tagPrefix.hasMatch(raw)) {
+      return raw;
+    }
+    String b = raw.substring(3).trim();
+    if (!b.contains(' ') && b.contains('-') && b == b.toLowerCase()) {
+      b = b
+          .replaceAllMapped(_possessive, (_) => "'s")
+          .split('-')
+          .where((String w) => w.isNotEmpty)
+          .map((String w) => w[0].toUpperCase() + w.substring(1))
+          .join(' ');
+    }
+    return b.isEmpty ? null : b;
+  }
 
   static String? _clean(final dynamic value) {
     if (value is! String) {

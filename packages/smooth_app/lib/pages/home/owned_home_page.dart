@@ -800,7 +800,16 @@ class ScanRow extends StatelessWidget {
               width: _Spec.rowPhoto,
               child: url == null
                   ? placeholder
-                  : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => placeholder),
+                  : Image.network(
+                      url,
+                      fit: BoxFit.cover,
+                      cacheWidth: (_Spec.rowPhoto * 3).round(),
+                      // Until the photo is here (or if it never comes) the
+                      // logo tile shows, never an empty block.
+                      frameBuilder: (_, Widget child, int? frame, bool sync) =>
+                          sync || frame != null ? child : placeholder,
+                      errorBuilder: (_, _, _) => placeholder,
+                    ),
             ),
             Expanded(
               child: Stack(

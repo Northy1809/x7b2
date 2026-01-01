@@ -88,6 +88,7 @@ class SearchHitImage extends StatelessWidget {
                 height: size,
                 fit: BoxFit.cover,
                 cacheWidth: (size * 3).round(),
+                frameBuilder: (_, Widget child, int? frame, bool sync) => sync || frame != null ? child : placeholder,
                 errorBuilder: (_, _, _) => placeholder,
               ),
       ),
