@@ -140,8 +140,20 @@ class BrandTextMatcher {
           continue;
         }
         final List<String> w = words(b);
-        if (w.length == 1 && (_nextTo(a, b, i, j) || _nextTo(b, a, j, i)) && wordy(w)) {
+        final bool before = _nextTo(b, a, j, i);
+        final bool after = _nextTo(a, b, i, j);
+        if (w.length == 1 && (after || before) && wordy(w)) {
           return true;
+        }
+        // 5/12: on the phone the text reader gave "CŒUR DE" over "LION"
+        // (two words on the line above), so "Lion" stood alone: Nestlé.
+        // A line that, read with this one, is a brand of its own is a partner too.
+        if (w.length <= 3) {
+          final List<String> mine = words(a);
+          if ((before && db.hasBrandKey(OwnershipNorm.normCore(<String>[...w, ...mine].join(' ')))) ||
+              (after && db.hasBrandKey(OwnershipNorm.normCore(<String>[...mine, ...w].join(' '))))) {
+            return true;
+          }
         }
       }
       return false;
@@ -166,6 +178,32 @@ class BrandTextMatcher {
           continue;
         }
         scan(<String>[...a, ...b], math.min(lines[i].height, lines[j].height), split: a.length);
+      }
+    }
+    // 5/12: a one-word brand that is part of a longer brand whose other
+    // words are on the pack too, with another owner, is not the brand:
+    // "LION" on a Cœur de Lion camembert (Savencia) is not Nestlé's Lion,
+    // wherever the reader put "CŒUR" and "DE". Same owner ("Lion Bar") stays.
+    final Set<String> onPack = <String>{for (final PackTextLine l in lines) ...words(l)};
+    String? ownerOf(final String key) => db.lookup(barcode: '', brands: key, countryTags: countryTags)?.owner;
+    for (final String key in best.keys.where((String k) => !k.contains(' ')).toList()) {
+      final String? mine = ownerOf(key);
+      for (final String longer in db.longerBrandKeys(key)) {
+        // The brand first ("Philadelphia Light", "Lion Bar") is a line of
+        // that brand, whatever owner the DB gives it; only a brand that ends
+        // in the word ("Cœur de Lion") is another one.
+        if (longer.startsWith('$key ')) {
+          continue;
+        }
+        final List<String> others = longer.split(' ').where((String w) => w != key && w.length >= 3).toList();
+        if (others.isEmpty || others.any(packWords.contains) || !others.every(onPack.contains)) {
+          continue;
+        }
+        final String? theirs = ownerOf(longer);
+        if (theirs != null && OwnershipNorm.normCore(theirs) != OwnershipNorm.normCore(mine ?? '')) {
+          best.remove(key);
+          break;
+        }
       }
     }
     final List<MapEntry<String, (double, String)>> ranked = best.entries.toList()

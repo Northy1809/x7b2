@@ -97,6 +97,42 @@ void main() {
       );
     });
 
+    test('5/12: a one-word brand inside a longer brand of another owner on the pack is dropped', () {
+      final OwnershipLocalDb db = OwnershipLocalDb.fromJson(<String, dynamic>{
+        'strings': <String>['Savencia', 'Nestlé', 'McIlhenny Company'],
+        'brands': <String, dynamic>{
+          'coeur de lion': <dynamic>[0, 'w', <int>[0], ''],
+          'lion': <dynamic>[1, 'w', <int>[1], ''],
+          'lion bar': <dynamic>[1, 'w', <int>[1], ''],
+          'sauce': <dynamic>[2, 'w', <int>[2], ''],
+        },
+        'by_country': <String, dynamic>{},
+        'prefix': <String, dynamic>{},
+        'emb': <String, dynamic>{},
+        'companies': <String, dynamic>{},
+      });
+      final BrandTextMatcher m = BrandTextMatcher(db, const <String>{'sauce'});
+      // The phone's reader put "CŒUR DE" far from "LION": still not Nestlé.
+      expect(
+        m.match(const <PackTextLine>[
+          PackTextLine('CŒUR DE', 120, left: 40, top: 100),
+          PackTextLine('Camembert', 60, left: 40, top: 500),
+          PackTextLine('LION', 350, left: 541, top: 1400),
+        ]).map((BrandCandidate c) => c.owner.owner),
+        isNot(contains('Nestlé')),
+      );
+      // The same owner's longer brand ("Lion Bar") keeps "Lion".
+      expect(
+        m.match(const <PackTextLine>[
+          PackTextLine('LION', 300),
+          PackTextLine('chocolate bar with caramel', 40),
+        ]).single.owner.owner,
+        'Nestlé',
+      );
+      // "Sauce" is a pack word (the DB had it as Tabasco's).
+      expect(m.match(const <PackTextLine>[PackTextLine('Sauce', 200)]), isEmpty);
+    });
+
     test('skips pack words, even when the DB has them as a brand', () {
       final BrandTextMatcher m = BrandTextMatcher(_db(), const <String>{'lait'});
       expect(m.match(const <PackTextLine>[PackTextLine('LAIT', 100.0)]), isEmpty);

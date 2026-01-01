@@ -297,13 +297,23 @@ class PhotoAnalyzer {
     return zxing.isEmpty ? null : zxing.first;
   }
 
+  /// 5/12: only the symbols a product code is printed in. On a Schär pack
+  /// Apple Vision also read a Code128 "1199535" (a factory code) and that
+  /// was opened as the product.
+  static const List<BarcodeFormat> productFormats = <BarcodeFormat>[
+    BarcodeFormat.ean13,
+    BarcodeFormat.ean8,
+    BarcodeFormat.upcA,
+    BarcodeFormat.upcE,
+  ];
+
   static Future<List<String>> _phoneBarcodes(final String path) async {
-    final MobileScannerController controller = MobileScannerController(autoStart: false);
+    final MobileScannerController controller = MobileScannerController(autoStart: false, formats: productFormats);
     try {
-      final BarcodeCapture? capture = await controller.analyzeImage(path).timeout(const Duration(seconds: 4));
+      final BarcodeCapture? capture = await controller.analyzeImage(path, formats: productFormats).timeout(const Duration(seconds: 4));
       return <String>{
         for (final Barcode b in capture?.barcodes ?? const <Barcode>[])
-          if (Gs1Code.toProductCode(b.rawValue ?? b.displayValue ?? '') != null)
+          if (productFormats.contains(b.format) && Gs1Code.toProductCode(b.rawValue ?? b.displayValue ?? '') != null)
             Gs1Code.toProductCode(b.rawValue ?? b.displayValue ?? '')!,
       }.toList();
     } finally {

@@ -294,6 +294,27 @@ class OwnershipLocalDb {
   /// The brand table has this [OwnershipNorm.normCore] key.
   bool hasBrandKey(final String key) => (_db['brands'] as Map<String, dynamic>).containsKey(key);
 
+  Map<String, List<String>>? _longerKeys;
+
+  /// 5/12: brand keys of two to four words that contain [word] as a word
+  /// ("lion" -> "coeur de lion", "lion bar").
+  List<String> longerBrandKeys(final String word) {
+    final Map<String, List<String>> index = _longerKeys ??= () {
+      final Map<String, List<String>> out = <String, List<String>>{};
+      for (final String key in (_db['brands'] as Map<String, dynamic>).keys) {
+        final List<String> words = key.split(' ');
+        if (words.length < 2 || words.length > 4) {
+          continue;
+        }
+        for (final String w in words.toSet()) {
+          (out[w] ??= <String>[]).add(key);
+        }
+      }
+      return out;
+    }();
+    return index[word] ?? const <String>[];
+  }
+
   Map<String, String>? _noSpace;
 
   static final List<(RegExp, String)> _swaps = <(RegExp, String)>[
