@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:smooth_app/services/live_barcode_reader.dart';
 import 'package:smooth_app/services/zxing_barcode_reader.dart';
 
@@ -81,5 +82,12 @@ void main() {
     expect(r.vote(<String>['3017620422003'], t0), isNull);
     expect(r.vote(const <String>[], t0.add(const Duration(milliseconds: 150))), isNull);
     expect(r.vote(<String>['3017620422003'], t0.add(const Duration(milliseconds: 300))), '3017620422003');
+  });
+
+  test('a photo becomes a camera-sized grey frame', () {
+    final Uint8List jpg = img.encodeJpg(img.Image(width: 100, height: 75));
+    final Lum? f = LiveBarcodeReader.stillFrame(jpg);
+    expect(f, isNotNull);
+    expect(<int>[f!.width, f.height], <int>[4000, 3000]);
   });
 }

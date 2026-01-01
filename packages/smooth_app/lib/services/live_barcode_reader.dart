@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart' show CameraImage, ImageFormatGroup, Plane;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_zxing/flutter_zxing.dart';
+import 'package:image/image.dart' as img;
 import 'package:smooth_app/helpers/gs1_code.dart';
 import 'package:smooth_app/services/zxing_barcode_reader.dart';
 
@@ -87,7 +90,13 @@ class LiveBarcodeReader {
       final int height = image.height;
       final int stride = plane.bytesPerRow;
       final int way = frames % ways;
-      final List<String> texts = await Isolate.run(() => readFrame(y, width, height, stride, way));
+      final bool vision = _vision;
+      final (List<String>, Lum?) read = await Isolate.run(() => readFrame(y, width, height, stride, way, forVision: vision));
+      final List<String> texts = <String>[...read.$1];
+      final Lum? small = read.$2;
+      if (small != null) {
+        texts.addAll(await _visionCodes(small));
+      }
       frames++;
       _ms += watch.elapsedMilliseconds;
       _recentMs += watch.elapsedMilliseconds;
@@ -157,9 +166,38 @@ class LiveBarcodeReader {
     return Lum(out, w, h);
   }
 
-  /// The barcodes zxing-cpp reads in one frame, in the isolate.
-  static List<String> readFrame(final Uint8List y, final int width, final int height, final int stride, final int way) {
+  /// 9/12: Apple Vision (iOS) reads every frame too, made 2 times smaller.
+  /// On the test photos it read 217 of 240 alone and zxing-cpp 223; the
+  /// two together 232, none wrong. Off where the channel is missing.
+  static const MethodChannel _channel = MethodChannel('owned/vision');
+  bool _vision = Platform.isIOS;
+
+  Future<List<String>> _visionCodes(final Lum lum) async {
+    try {
+      final List<Object?>? codes = await _channel.invokeListMethod<Object?>('barcodes', <String, Object>{
+        'bytes': lum.pixels,
+        'width': lum.width,
+        'height': lum.height,
+      });
+      return <String>[for (final Object? c in codes ?? const <Object?>[]) if (c is String) c];
+    } on MissingPluginException {
+      _vision = false;
+    } catch (_) {}
+    return const <String>[];
+  }
+
+  /// The barcodes zxing-cpp reads in one frame, in the isolate, and with
+  /// [forVision] the frame 2 times smaller for Apple Vision.
+  static (List<String>, Lum?) readFrame(
+    final Uint8List y,
+    final int width,
+    final int height,
+    final int stride,
+    final int way, {
+    final bool forVision = false,
+  }) {
     final Lum lum = frameLum(y, width, height, stride, way);
+    final Lum? small = forVision ? (way == 1 ? lum : frameLum(y, width, height, stride, 1)) : null;
     final Codes result = zx.readBarcodes(
       lum.pixels,
       DecodeParams(
@@ -176,10 +214,58 @@ class LiveBarcodeReader {
         maxSize: math.max(lum.width, lum.height),
       ),
     );
-    return <String>[
-      for (final Code c in result.codes)
-        if (c.isValid && c.text != null) c.text!,
-    ];
+    return (
+      <String>[
+        for (final Code c in result.codes)
+          if (c.isValid && c.text != null) c.text!,
+      ],
+      small,
+    );
+  }
+
+  /// For the self-test (9/12): a still picture read the way the camera's
+  /// frames are, frame after frame (150 ms apart, the four ways in turn,
+  /// Apple Vision too), until a code counts. The code and the frames used.
+  Future<(String?, int)> readStill(final Lum frame, {final int maxFrames = 12}) async {
+    await start();
+    final DateTime t0 = DateTime(2026);
+    for (int i = 0; i < maxFrames; i++) {
+      final int way = i % ways;
+      final bool vision = _vision;
+      final Uint8List y = frame.pixels;
+      final int w = frame.width;
+      final int h = frame.height;
+      final (List<String>, Lum?) read = await Isolate.run(() => readFrame(y, w, h, w, way, forVision: vision));
+      final List<String> texts = <String>[...read.$1];
+      if (read.$2 != null) {
+        texts.addAll(await _visionCodes(read.$2!));
+      }
+      final String? code = vote(texts, t0.add(Duration(milliseconds: 150 * i)));
+      if (code != null) {
+        stop();
+        return (code, i + 1);
+      }
+    }
+    stop();
+    return (null, maxFrames);
+  }
+
+  /// A photo ([bytes], JPEG) as a camera frame: grey, upright, about 4000
+  /// pixels on the long side like the 12 MP camera's.
+  static Lum? stillFrame(final Uint8List bytes) {
+    final img.Image? decoded = img.decodeImage(bytes);
+    if (decoded == null) {
+      return null;
+    }
+    Lum lum = Lum.of(img.bakeOrientation(decoded));
+    while (math.max(lum.width, lum.height) * 1.05 < ZxingBarcodeReader.maxUp) {
+      final Lum bigger = lum.bigger();
+      if (identical(bigger, lum)) {
+        break;
+      }
+      lum = bigger;
+    }
+    return lum.fit(4032);
   }
 
   /// A right check digit, and not a shop's weighed-food code. EAN-8 codes

@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:smooth_app/helpers/gs1_code.dart';
 import 'package:smooth_app/services/brand_text_matcher.dart';
+import 'package:smooth_app/services/live_barcode_reader.dart';
 import 'package:smooth_app/services/ownership_local_db.dart';
 import 'package:smooth_app/services/ownership_norm.dart';
 import 'package:smooth_app/services/photo_analyzer.dart';
+import 'package:smooth_app/services/zxing_barcode_reader.dart';
 
 /// One photo of the test set and what reading it gave.
 class SelfTestItem {
@@ -39,6 +43,9 @@ class SelfTestItem {
   String how = '';
   int ms = 0;
   bool? ok;
+
+  /// 9/12: the live reader read the right code from the photo as frames.
+  bool? live;
   String owner = '';
 
   /// 25/11: the owner the user would see (from the barcode read, or the
@@ -125,6 +132,16 @@ class _ScanSelfTestPageState extends State<ScanSelfTestPage> {
           item.ok = a.barcode != null && _norm(a.barcode!) == _norm(item.code);
           final LocalOwnerResult? o = db.lookup(barcode: item.code, brands: item.brands, countryTags: const <String>['en:denmark']);
           item.owner = o?.owner ?? '';
+          // 9/12: the live reader on the same photo, as camera frames.
+          final Uint8List bytes = await file.readAsBytes();
+          final Lum? frame = await Isolate.run(() => LiveBarcodeReader.stillFrame(bytes));
+          if (frame != null) {
+            final Stopwatch lw = Stopwatch()..start();
+            final (String?, int) live = await LiveBarcodeReader(onCode: (_) {}).readStill(frame);
+            item.live = live.$1 != null && _norm(live.$1!) == _norm(item.code);
+            _log('LIVE ${item.live! ? 'OK  ' : (live.$1 == null ? 'MISS' : 'WRONG')} ${item.file} want=${item.code} '
+                'got=${live.$1 ?? '-'} frames=${live.$2} ms=${lw.elapsedMilliseconds}');
+          }
         } else {
           final Set<String> want = <String>{
             for (final String b in item.brands.split(',')) OwnershipNorm.normCore(b),
@@ -176,8 +193,10 @@ class _ScanSelfTestPageState extends State<ScanSelfTestPage> {
 
     final List<SelfTestItem> judged = _items.where((SelfTestItem i) => i.ownerOk != null).toList();
     final int right = judged.where((SelfTestItem i) => i.ownerOk!).length;
+    final List<SelfTestItem> lived = _items.where((SelfTestItem i) => i.live != null).toList();
     return <String>[
       if (judged.isNotEmpty) 'Right owner $right/${judged.length}',
+      if (lived.isNotEmpty) 'Live ${lived.where((SelfTestItem i) => i.live!).length}/${lived.length}',
       part('bc', 'Barcode photos'),
       part('hard', 'Hard photos'),
       part('front', 'Fronts'),
