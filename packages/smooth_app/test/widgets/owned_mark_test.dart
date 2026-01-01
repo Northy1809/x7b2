@@ -103,7 +103,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Scan a product'), findsOneWidget);
-    expect(find.text('Open camera'), findsOneWidget);
+    expect(find.text('See who really owns it'), findsOneWidget);
     expect(find.byType(ScanSweep), findsOneWidget);
     await tester.tap(find.byType(HomeScannerCard));
     await tester.pump(const Duration(milliseconds: 300));

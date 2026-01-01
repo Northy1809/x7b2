@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:smooth_app/generic_lib/design_constants.dart';
 import 'package:smooth_app/helpers/gs1_code.dart';
 import 'package:smooth_app/services/ethics_db.dart';
 import 'package:smooth_app/services/ownership_local_db.dart';
-import 'package:smooth_app/themes/brand_colors.dart';
+import 'package:smooth_app/widgets/cal_ui.dart';
 
 /// What the barcode alone says when no database knows the product: the
 /// company that registered the barcode prefix (from the offline ownership
@@ -63,53 +63,69 @@ class _BarcodeOwnerHintState extends State<BarcodeOwnerHint> {
       return const SizedBox(height: 24.0);
     }
     final String code = widget.barcode;
-    final Widget dot;
-    final InlineSpan line;
+    // 28/12: a Cal row (icon tile, small grey label, the answer in bold)
+    // instead of a coloured dot and a sentence.
+    final IconData icon;
+    final String label;
+    final String value;
+    final bool long;
     if (_owner != null) {
-      dot = _dot(BrandColors.gold);
-      line = TextSpan(
-        children: <InlineSpan>[
-          const TextSpan(text: 'Barcode registered to '),
-          TextSpan(
-            text: _owner,
-            style: TextStyle(color: text, fontWeight: FontWeight.w800),
-          ),
-          const TextSpan(text: ', the likely owner.'),
-        ],
-      );
+      icon = CupertinoIcons.building_2_fill;
+      label = 'Barcode registered to, likely the owner';
+      value = _owner!;
+      long = false;
     } else if (Gs1Code.isInStoreCode(code)) {
-      dot = _dot(theme.colorScheme.outline);
-      line = const TextSpan(
-        text: "This is a shop's own barcode (for example weighed fresh "
-            'food), so it does not name the product. Look for the brand on '
-            'the label instead.',
-      );
+      icon = CupertinoIcons.tag_fill;
+      label = "A shop's own barcode";
+      value = 'It does not name the product, for example weighed fresh food. Look for the brand on the label.';
+      long = true;
     } else {
       final String? country = Gs1Code.registrationCountry(code);
       if (country == null) {
         return const SizedBox.shrink();
       }
-      dot = _dot(theme.colorScheme.outline);
-      line = TextSpan(text: 'Barcode registered in $country.');
+      icon = CupertinoIcons.globe;
+      label = 'Barcode registered in';
+      value = country;
+      long = false;
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Padding(padding: const EdgeInsetsDirectional.only(top: 4.0), child: dot),
-        const SizedBox(width: SMALL_SPACE),
-        Expanded(
-          child: Text.rich(
-            line,
-            style: theme.textTheme.bodyMedium?.copyWith(color: muted, height: 1.35),
+    final Color tile = widget.onDark ? Colors.white.withValues(alpha: 0.14) : calFill(context);
+    return Semantics(
+      container: true,
+      label: '$label: $value',
+      excludeSemantics: true,
+      child: Row(
+        crossAxisAlignment: long ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: <Widget>[
+          Container(
+            width: 44.0,
+            height: 44.0,
+            decoration: BoxDecoration(color: tile, borderRadius: BorderRadius.circular(12.0)),
+            child: Icon(icon, size: 21.0, color: text),
           ),
-        ),
-      ],
+          const SizedBox(width: 14.0),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(label, style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: muted)),
+                const SizedBox(height: 2.0),
+                Text(
+                  value,
+                  style: long
+                      ? theme.textTheme.bodyMedium?.copyWith(fontSize: 14.5, height: 1.35, color: text)
+                      : theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 18.0,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.3,
+                          color: text,
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
-
-  Widget _dot(final Color color) => Container(
-    width: 12.0,
-    height: 12.0,
-    decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-  );
 }

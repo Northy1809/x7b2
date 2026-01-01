@@ -16,7 +16,9 @@ class HomeScannerCard extends StatelessWidget {
   /// For tests; opens the camera when null.
   final VoidCallback? onOpen;
 
-  static const double height = 164.0;
+  /// 28/12: slimmed from 164 to 88 pt so the home reads as Cal AI's
+  /// (one clear action, then the numbers), still the first thing you see.
+  static const double height = 88.0;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +31,7 @@ class HomeScannerCard extends StatelessWidget {
     );
     // The card has a fixed height: large text grows it only so far.
     return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.25,
+      maxScaleFactor: 1.2,
       child: Semantics(
         button: true,
         label: 'Scan a product. Opens the camera',
@@ -41,7 +43,7 @@ class HomeScannerCard extends StatelessWidget {
           child: Container(
             height: height,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24.0),
+              borderRadius: BorderRadius.circular(22.0),
               gradient: LinearGradient(
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
@@ -53,33 +55,20 @@ class HomeScannerCard extends StatelessWidget {
               boxShadow: dark
                   ? null
                   : const <BoxShadow>[
-                      BoxShadow(color: Color(0x2E1E1A22), blurRadius: 26.0, offset: Offset(0.0, 12.0)),
-                      BoxShadow(color: Color(0x141E1A22), blurRadius: 4.0, offset: Offset(0.0, 1.0)),
+                      BoxShadow(color: Color(0x241E1A22), blurRadius: 20.0, offset: Offset(0.0, 8.0)),
+                      BoxShadow(color: Color(0x121E1A22), blurRadius: 3.0, offset: Offset(0.0, 1.0)),
                     ],
             ),
-            padding: const EdgeInsetsDirectional.fromSTEB(20.0, 18.0, 16.0, 18.0),
+            padding: const EdgeInsetsDirectional.fromSTEB(14.0, 12.0, 14.0, 12.0),
             child: Row(
               children: <Widget>[
+                const _Viewfinder(),
+                const SizedBox(width: 14.0),
                 Expanded(
                   child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          const _LiveDot(),
-                          const SizedBox(width: 7.0),
-                          Text(
-                            'Scanner',
-                            textScaler: TextScaler.noScaling,
-                            style: base.copyWith(
-                              fontSize: 13.0,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white.withValues(alpha: 0.62),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8.0),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
@@ -88,52 +77,30 @@ class HomeScannerCard extends StatelessWidget {
                           maxLines: 1,
                           style: base.copyWith(
                             fontFamily: 'CupertinoSystemDisplay',
-                            fontSize: 24.0,
+                            fontSize: 19.0,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: -0.6,
-                            height: 1.1,
+                            letterSpacing: -0.4,
+                            height: 1.15,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 4.0),
+                      const SizedBox(height: 3.0),
                       Text(
-                        'See who really owns it.',
+                        'See who really owns it',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: base.copyWith(fontSize: 14.0, color: Colors.white.withValues(alpha: 0.72)),
-                      ),
-                      const Spacer(),
-                      Container(
-                        height: 36.0,
-                        padding: const EdgeInsetsDirectional.fromSTEB(12.0, 0.0, 15.0, 0.0),
-                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18.0)),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            const Icon(CupertinoIcons.viewfinder, size: 17.0, color: BrandColors.ink),
-                            const SizedBox(width: 7.0),
-                            Flexible(
-                              child: Text(
-                                'Open camera',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textScaler: TextScaler.noScaling,
-                                style: base.copyWith(
-                                  fontSize: 15.0,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -0.2,
-                                  color: BrandColors.ink,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        style: base.copyWith(fontSize: 13.5, color: Colors.white.withValues(alpha: 0.66)),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 14.0),
-                const _Viewfinder(),
+                const SizedBox(width: 10.0),
+                Container(
+                  width: 44.0,
+                  height: 44.0,
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: const Icon(CupertinoIcons.camera_fill, size: 20.0, color: BrandColors.ink),
+                ),
               ],
             ),
           ),
@@ -150,25 +117,25 @@ class _Viewfinder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 112.0,
-    height: 128.0,
+    width: 56.0,
+    height: 64.0,
     child: Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        CustomPaint(painter: ScanCornersPainter(stroke: 3.5, radius: 14.0, corner: 0.26)),
+        CustomPaint(painter: ScanCornersPainter(stroke: 2.5, radius: 9.0, corner: 0.28)),
         Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(22.0, 30.0, 22.0, 30.0),
+          padding: const EdgeInsetsDirectional.fromSTEB(12.0, 16.0, 12.0, 16.0),
           child: CustomPaint(painter: _BarcodePainter(color: Colors.white.withValues(alpha: 0.5))),
         ),
         const Padding(
-          padding: EdgeInsetsDirectional.symmetric(horizontal: 6.0, vertical: 14.0),
+          padding: EdgeInsetsDirectional.symmetric(horizontal: 4.0, vertical: 8.0),
           child: ScanSweep(
             pingPong: true,
             period: Duration(milliseconds: 1500),
-            thickness: 2.5,
-            inset: 4.0,
+            thickness: 2.0,
+            inset: 3.0,
             trail: 0.3,
-            glow: 10.0,
+            glow: 7.0,
           ),
         ),
       ],
@@ -201,42 +168,4 @@ class _BarcodePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BarcodePainter old) => old.color != color;
-}
-
-/// A small dot that breathes: the scanner is ready.
-class _LiveDot extends StatefulWidget {
-  const _LiveDot();
-
-  @override
-  State<_LiveDot> createState() => _LiveDotState();
-}
-
-class _LiveDotState extends State<_LiveDot> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (CalMotion.reduced(context)) {
-      _c.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: Tween<double>(begin: 0.45, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
-    child: Container(
-      width: 7.0,
-      height: 7.0,
-      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-    ),
-  );
 }

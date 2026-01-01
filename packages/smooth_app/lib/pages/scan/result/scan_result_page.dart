@@ -58,9 +58,9 @@ class ScanResultPage extends StatelessWidget {
         return _Loaded(barcode: barcode, photo: photo);
       case ScannedProductState.NOT_FOUND:
       case ScannedProductState.FOUND_BUT_CONSIDERED_AS_NOT_FOUND:
-        return _Unknown(barcode: barcode, photo: photo);
+        return UnknownScanSheet(barcode: barcode, photo: photo);
       case ScannedProductState.ERROR_INTERNET:
-        return _Unknown(
+        return UnknownScanSheet(
           barcode: barcode,
           photo: photo,
           offline: true,
@@ -146,8 +146,9 @@ class _Analyzing extends StatelessWidget {
   }
 }
 
-class _Unknown extends StatelessWidget {
-  const _Unknown({
+/// Public so the PNG previews can draw it.
+class UnknownScanSheet extends StatelessWidget {
+  const UnknownScanSheet({
     required this.barcode,
     required this.photo,
     this.offline = false,
@@ -180,17 +181,21 @@ class _Unknown extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  offline
-                      ? 'You are offline'
-                      : "We don't know this product yet",
-                  style: theme.textTheme.displaySmall,
+                  offline ? 'You are offline' : 'New to Owned',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontSize: 24.0,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                  ),
                 ),
                 const SizedBox(height: 4.0),
                 Text(
                   offline
-                      ? 'The product could not be loaded. Here is what the barcode tells us.'
-                      : 'Here is what the barcode tells us. Snap the pack and we will read the brand.',
-                  style: theme.textTheme.bodyLarge?.copyWith(
+                      ? 'The product could not be loaded. The barcode still says where it is from.'
+                      : 'No database knows this barcode yet. The pack itself can still tell us who owns it.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 15.0,
+                    height: 1.35,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -198,7 +203,7 @@ class _Unknown extends StatelessWidget {
                   const SizedBox(height: SMALL_SPACE),
                   OutlinedButton.icon(
                     onPressed: onRetry,
-                    icon: const Icon(Icons.refresh_rounded),
+                    icon: const Icon(CupertinoIcons.arrow_clockwise, size: 18.0),
                     label: const Text('Try again'),
                   ),
                 ],
@@ -218,7 +223,7 @@ class _Unknown extends StatelessWidget {
         SliverToBoxAdapter(
           child: Center(
             child: Text(
-              barcode,
+              'Barcode $barcode',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
                 fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],

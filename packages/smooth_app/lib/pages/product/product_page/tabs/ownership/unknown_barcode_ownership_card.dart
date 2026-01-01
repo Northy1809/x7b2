@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:smooth_app/database/dao_ownership_scan.dart';
 import 'package:smooth_app/database/local_database.dart';
-import 'package:smooth_app/generic_lib/buttons/smooth_simple_button.dart';
-import 'package:smooth_app/generic_lib/design_constants.dart';
-import 'package:smooth_app/generic_lib/widgets/smooth_card.dart';
+import 'package:smooth_app/helpers/haptics.dart';
 import 'package:smooth_app/pages/owner/owner_correction_page.dart';
 import 'package:smooth_app/pages/product/product_page/tabs/ownership/ownership_result_view.dart';
 import 'package:smooth_app/query/product_query.dart';
@@ -16,6 +15,8 @@ import 'package:smooth_app/services/label_ocr.dart';
 import 'package:smooth_app/services/label_operator_parser.dart';
 import 'package:smooth_app/services/ownership_local_db.dart';
 import 'package:smooth_app/services/ownership_service.dart';
+import 'package:smooth_app/widgets/cal_kit.dart';
+import 'package:smooth_app/widgets/cal_ui.dart';
 
 /// Steps 2-4 of the fallback chain in `projects/ejerskab-app/BRIEF.md`: the
 /// barcode itself wasn't recognised, so let the user photograph the package,
@@ -352,277 +353,193 @@ class _UnknownBarcodeOwnershipCardState
 
   @override
   Widget build(final BuildContext context) {
-    switch (_step) {
-      case _Step.idle:
-        return _buildIdle(context);
-      case _Step.guessingBrand:
-        return const OwnershipLoadingView(label: 'Reading the photo…');
-      case _Step.resolvingOwnership:
-        return const OwnershipLoadingView(label: 'Looking up the owner…');
-      case _Step.chooseOperator:
-        return _buildChooseOperator(context);
-      case _Step.brandGuessPending:
-        return _buildBrandGuessPending(context);
-      case _Step.ownershipGuessPending:
-        return _buildOwnershipGuessPending(context);
-      case _Step.manualInput:
-        return _buildManualInput(context);
-      case _Step.resolved:
-        return _buildResolved(context);
-    }
-  }
-
-  Widget _buildIdle(final BuildContext context) {
-    return SmoothCard(
-      margin: const EdgeInsets.only(top: LARGE_SPACE),
-      child: Padding(
-        padding: const EdgeInsets.all(LARGE_SPACE),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(Icons.search, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: SMALL_SPACE),
-                Text(
-                  'Find the owner anyway',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ],
-            ),
-            const SizedBox(height: SMALL_SPACE),
-            const Text('Take a photo of the back. The company behind it is always printed on the pack.'),
-            const SizedBox(height: SMALL_SPACE),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                SmoothSimpleButton(
-                  onPressed: _takePhoto,
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(Icons.camera_alt),
-                      SizedBox(width: SMALL_SPACE),
-                      Text('Take photo'),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: SMALL_SPACE),
-                TextButton(
-                  onPressed: () => setState(() => _step = _Step.manualInput),
-                  child: const Text('Type the brand'),
-                ),
-              ],
-            ),
-          ],
-        ),
+    final Widget child = switch (_step) {
+      _Step.idle => _buildIdle(context),
+      _Step.guessingBrand => const _Waiting(label: 'Reading the photo…'),
+      _Step.resolvingOwnership => const _Waiting(label: 'Looking up the owner…'),
+      _Step.chooseOperator => _buildChooseOperator(context),
+      _Step.brandGuessPending => _buildBrandGuessPending(context),
+      _Step.ownershipGuessPending => _buildOwnershipGuessPending(context),
+      _Step.manualInput => _buildManualInput(context),
+      _Step.resolved => _buildResolved(context),
+    };
+    // 28/12: one Cal card for every step, cross-faded, so the sheet keeps
+    // its place while the answer comes in.
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(kCalSide, 16.0, kCalSide, 12.0),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOut,
+        switchOutCurve: Curves.easeIn,
+        child: KeyedSubtree(key: ValueKey<_Step>(_step), child: child),
       ),
     );
   }
 
-  /// Red/yellow/green, matching the traffic-light convention the rest of
-  /// the app already uses for other scores (see `design_constants.dart`),
-  /// so a glance at the bar means the same thing here as everywhere else.
-  static Color _confidenceColor(final double confidence) {
-    if (confidence >= 0.75) {
-      return DARK_GREEN_COLOR;
-    }
-    if (confidence >= 0.4) {
-      return DARK_YELLOW_COLOR;
-    }
-    return RED_COLOR;
-  }
-
-  Widget _buildChooseOperator(final BuildContext context) {
-    return SmoothCard(
-      margin: const EdgeInsets.only(top: LARGE_SPACE),
-      child: Padding(
-        padding: const EdgeInsets.all(LARGE_SPACE),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildIdle(final BuildContext context) {
+    return _Panel(
+      children: <Widget>[
+        const _Heading(
+          title: 'Find the owner anyway',
+          body: 'The company behind a product is always printed on the back of the pack.',
+        ),
+        const SizedBox(height: 16.0),
+        Row(
           children: <Widget>[
-            Text(
-              'Who is named on the label?',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: VERY_SMALL_SPACE),
-            const Text('Pick the company the product is sold under.'),
-            const SizedBox(height: SMALL_SPACE),
-            for (final String company in _operatorCandidates)
-              Padding(
-                padding: const EdgeInsets.only(bottom: SMALL_SPACE),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () => _chooseOperator(company),
-                    child: Text(company, textAlign: TextAlign.center),
-                  ),
-                ),
+            Expanded(
+              child: _ActionTile(
+                icon: CupertinoIcons.camera_fill,
+                label: 'Snap the back',
+                primary: true,
+                onTap: _takePhoto,
               ),
-            TextButton(
-              onPressed: () => setState(() => _step = _Step.manualInput),
-              child: const Text('None of these, let me type'),
+            ),
+            const SizedBox(width: 10.0),
+            Expanded(
+              child: _ActionTile(
+                icon: CupertinoIcons.keyboard,
+                label: 'Type the brand',
+                onTap: () => setState(() => _step = _Step.manualInput),
+              ),
             ),
           ],
         ),
-      ),
+      ],
+    );
+  }
+
+  Widget _buildChooseOperator(final BuildContext context) {
+    return _Panel(
+      children: <Widget>[
+        const _Heading(
+          title: 'Who is named on the label?',
+          body: 'Pick the company the product is sold under.',
+        ),
+        const SizedBox(height: 14.0),
+        for (final String company in _operatorCandidates)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: 8.0),
+            child: CalOption(
+              onTap: () => _chooseOperator(company),
+              child: Row(
+                children: <Widget>[
+                  const Icon(CupertinoIcons.building_2_fill, size: 18.0),
+                  const SizedBox(width: 12.0),
+                  Expanded(child: Text(company, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                  const Icon(CupertinoIcons.chevron_right, size: 15.0),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 4.0),
+        _TextAction(
+          label: 'None of these, let me type',
+          onTap: () => setState(() => _step = _Step.manualInput),
+        ),
+      ],
     );
   }
 
   Widget _buildBrandGuessPending(final BuildContext context) {
     final BrandGuess guess = _brandGuess!;
-    return SmoothCard(
-      margin: const EdgeInsets.only(top: LARGE_SPACE),
-      child: Padding(
-        padding: const EdgeInsets.all(LARGE_SPACE),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final ThemeData theme = Theme.of(context);
+    final int percent = (guess.confidence.clamp(0.0, 1.0) * 100).round();
+    return _Panel(
+      children: <Widget>[
+        Text(
+          'Is the brand',
+          style: theme.textTheme.bodyMedium?.copyWith(fontSize: 15.0, color: theme.colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 2.0),
+        Text(
+          '${guess.brandName}?',
+          style: theme.textTheme.headlineSmall?.copyWith(fontSize: 26.0, fontWeight: FontWeight.w700, letterSpacing: -0.5),
+        ),
+        const SizedBox(height: 14.0),
+        Row(
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(Icons.auto_awesome, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: SMALL_SPACE),
-                Expanded(
-                  child: Text(
-                    'Is the brand ${guess.brandName}?',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3.0),
+                child: LinearProgressIndicator(
+                  value: guess.confidence.clamp(0.0, 1.0),
+                  minHeight: 6.0,
+                  backgroundColor: calFill(context),
+                  color: theme.colorScheme.onSurface,
                 ),
-              ],
-            ),
-            const SizedBox(height: SMALL_SPACE),
-            ClipRRect(
-              borderRadius: ANGULAR_BORDER_RADIUS,
-              child: LinearProgressIndicator(
-                value: guess.confidence.clamp(0.0, 1.0),
-                minHeight: 6,
-                backgroundColor: GREY_COLOR,
-                color: _confidenceColor(guess.confidence),
               ),
             ),
-            const SizedBox(height: VERY_SMALL_SPACE),
+            const SizedBox(width: 10.0),
             Text(
-              'Confidence: ${(guess.confidence * 100).round()}%',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: SMALL_SPACE),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: SmoothSimpleButton(
-                    onPressed: _confirmBrandGuess,
-                    child: const Text('Yes, correct'),
-                  ),
-                ),
-                const SizedBox(width: SMALL_SPACE),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _rejectBrandGuess,
-                    child: const Text('No, wrong'),
-                  ),
-                ),
-              ],
+              '$percent % sure',
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: theme.colorScheme.onSurfaceVariant),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 18.0),
+        _YesNo(onYes: _confirmBrandGuess, onNo: _rejectBrandGuess),
+      ],
     );
   }
 
   Widget _buildOwnershipGuessPending(final BuildContext context) {
     final BrandOwnerResult guess = _pendingOwner!;
-    return SmoothCard(
-      margin: const EdgeInsets.only(top: LARGE_SPACE),
-      child: Padding(
-        padding: const EdgeInsets.all(LARGE_SPACE),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(Icons.auto_awesome, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: SMALL_SPACE),
-                Expanded(
-                  child: Text(
-                    'Is this right?',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: LARGE_SPACE),
-            OwnershipChainView(chain: guess.ownerChain),
-            const SizedBox(height: SMALL_SPACE),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: SmoothSimpleButton(
-                    onPressed: _confirmOwnershipGuess,
-                    child: const Text('Yes, correct'),
-                  ),
-                ),
-                const SizedBox(width: SMALL_SPACE),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _rejectOwnershipGuess,
-                    child: const Text('No, wrong'),
-                  ),
-                ),
-              ],
-            ),
-          ],
+    return _Panel(
+      children: <Widget>[
+        const _Heading(
+          title: 'Is this right?',
+          body: 'Found online, not checked yet. Your answer helps everyone who scans it next.',
         ),
-      ),
+        const SizedBox(height: 16.0),
+        OwnershipChainView(chain: guess.ownerChain),
+        const SizedBox(height: 18.0),
+        _YesNo(onYes: _confirmOwnershipGuess, onNo: _rejectOwnershipGuess),
+      ],
     );
   }
 
   Widget _buildManualInput(final BuildContext context) {
-    return SmoothCard(
-      margin: const EdgeInsets.only(top: LARGE_SPACE),
-      child: Padding(
-        padding: const EdgeInsets.all(LARGE_SPACE),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(Icons.help_outline, color: Theme.of(context).colorScheme.outline),
-                const SizedBox(width: SMALL_SPACE),
-                Expanded(
-                  child: Text(
-                    'Which brand is it?',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+    final ThemeData theme = Theme.of(context);
+    return _Panel(
+      children: <Widget>[
+        const _Heading(title: 'Which brand is it?', body: 'The big name on the front of the pack.'),
+        if (_errorMessage != null) ...<Widget>[
+          const SizedBox(height: 10.0),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(CupertinoIcons.exclamationmark_circle, size: 16.0, color: theme.colorScheme.onSurface),
+              const SizedBox(width: 6.0),
+              Expanded(
+                child: Text(
+                  _errorMessage!,
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.5, color: theme.colorScheme.onSurface),
                 ),
-              ],
-            ),
-            if (_errorMessage != null) ...<Widget>[
-              const SizedBox(height: VERY_SMALL_SPACE),
-              Text(
-                _errorMessage!,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: RED_COLOR),
               ),
             ],
-            const SizedBox(height: SMALL_SPACE),
-            const Text('What is the brand called?'),
-            const SizedBox(height: SMALL_SPACE),
-            TextField(
-              controller: _manualController,
-              textCapitalization: TextCapitalization.words,
-              decoration: ownedFieldDecoration(Theme.of(context), hint: 'For example "Oreo"', icon: Icons.sell_rounded),
-              onSubmitted: _hasManualText ? (_) => _lookupManualBrand() : null,
-            ),
-            const SizedBox(height: SMALL_SPACE),
-            SmoothSimpleButton(
-              minWidth: double.infinity,
-              onPressed: _hasManualText ? _lookupManualBrand : null,
-              child: const Text('Look up'),
-            ),
-          ],
+          ),
+        ],
+        const SizedBox(height: 14.0),
+        TextField(
+          controller: _manualController,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.search,
+          decoration: ownedFieldDecoration(theme, hint: 'For example Oreo', icon: CupertinoIcons.tag),
+          onSubmitted: _hasManualText ? (_) => _lookupManualBrand() : null,
         ),
-      ),
+        const SizedBox(height: 12.0),
+        FilledButton(
+          onPressed: _hasManualText
+              ? () {
+                  Haptics.tap();
+                  _lookupManualBrand();
+                }
+              : null,
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52.0)),
+          child: const Text('Find the owner'),
+        ),
+      ],
     );
   }
 
@@ -631,31 +548,196 @@ class _UnknownBarcodeOwnershipCardState
     final EthicsRating? ethics = _ethics;
     return Column(
       children: <Widget>[
-        SmoothCard(
-          margin: const EdgeInsets.only(top: LARGE_SPACE),
-          child: Padding(
-            padding: const EdgeInsets.all(LARGE_SPACE),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Ownership chain',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: SMALL_SPACE),
-                OwnershipChainView(chain: owner.ownerChain),
-                const SizedBox(height: SMALL_SPACE),
-                OwnershipSourceLine(source: owner.source),
-              ],
+        _Panel(
+          children: <Widget>[
+            const _Heading(title: 'Who owns it'),
+            const SizedBox(height: 14.0),
+            OwnershipChainView(chain: owner.ownerChain),
+            const SizedBox(height: 10.0),
+            OwnershipSourceLine(source: owner.source),
+          ],
+        ),
+        const SizedBox(height: 12.0),
+        CalCard(
+          padding: EdgeInsetsDirectional.zero,
+          child: EthicsRatingSection(ownerCompany: owner.ownerCompany, ethics: ethics),
+        ),
+      ],
+    );
+  }
+}
+
+/// White Cal card holding one step.
+class _Panel extends StatelessWidget {
+  const _Panel({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: CalCard(
+      padding: const EdgeInsetsDirectional.fromSTEB(18.0, 18.0, 18.0, 18.0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    ),
+  );
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading({required this.title, this.body});
+
+  final String title;
+  final String? body;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          title,
+          style: theme.textTheme.titleMedium?.copyWith(fontSize: 18.0, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+        ),
+        if (body != null) ...<Widget>[
+          const SizedBox(height: 4.0),
+          Text(
+            body!,
+            style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14.5, height: 1.35, color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Square-ish tile with an icon over a label, as the + menu's tiles.
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({required this.icon, required this.label, required this.onTap, this.primary = false});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Color back = primary ? theme.colorScheme.onSurface : calFill(context);
+    final Color fore = primary ? theme.colorScheme.surface : theme.colorScheme.onSurface;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: PressScale(
+        onTap: onTap,
+        feedback: primary ? Haptics.open : Haptics.tap,
+        child: Container(
+          height: 92.0,
+          padding: const EdgeInsetsDirectional.fromSTEB(14.0, 14.0, 14.0, 12.0),
+          decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(18.0)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(icon, size: 24.0, color: fore),
+              const Spacer(),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(fontSize: 15.0, fontWeight: FontWeight.w600, color: fore),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _YesNo extends StatelessWidget {
+  const _YesNo({required this.onYes, required this.onNo});
+
+  final VoidCallback onYes;
+  final VoidCallback onNo;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: <Widget>[
+      Expanded(
+        child: OutlinedButton(
+          onPressed: () {
+            Haptics.tap();
+            onNo();
+          },
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52.0)),
+          child: const Text('No'),
+        ),
+      ),
+      const SizedBox(width: 10.0),
+      Expanded(
+        child: FilledButton(
+          onPressed: () {
+            Haptics.success();
+            onYes();
+          },
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52.0)),
+          child: const Text('Yes, right'),
+        ),
+      ),
+    ],
+  );
+}
+
+class _TextAction extends StatelessWidget {
+  const _TextAction({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Center(
+      child: PressScale(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(vertical: 10.0, horizontal: 12.0),
+          child: Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 15.0,
+              fontWeight: FontWeight.w600,
+              decoration: TextDecoration.underline,
+              decorationColor: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ),
-        SmoothCard(
-          child: EthicsRatingSection(
-            ownerCompany: owner.ownerCompany,
-            ethics: ethics,
-          ),
+      ),
+    );
+  }
+}
+
+/// The Cal loader with a line under it, in the card's place.
+class _Waiting extends StatelessWidget {
+  const _Waiting({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return _Panel(
+      children: <Widget>[
+        const SizedBox(height: 10.0),
+        const Center(child: CalLoader()),
+        const SizedBox(height: 12.0),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14.5, color: theme.colorScheme.onSurfaceVariant),
         ),
+        const SizedBox(height: 6.0),
       ],
     );
   }

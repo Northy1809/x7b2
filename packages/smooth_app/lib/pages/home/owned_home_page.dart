@@ -206,48 +206,53 @@ class _OwnedHomePageState extends State<OwnedHomePage> {
                 const SizedBox(height: 16.0),
                 // 17/11: the scanner first, the app's main action.
                 FadeUpIn(index: 1, child: Padding(padding: inset, child: HomeScannerCard(onOpen: widget.onScan))),
-                const SizedBox(height: 14.0),
-                FadeUpIn(index: 1, child: _CompanyStrip(summary: s)),
-                const SizedBox(height: 6.0),
-                FadeUpIn(
-                  index: 2,
-                  child: SizedBox(
-                    // Room above and below for the cards' soft shadows.
-                    height: 8.0 + _Spec.bigCardHeight + 12.0 + _Spec.smallCardHeight + 16.0,
-                    child: PageView(
-                      controller: _pages,
-                      onPageChanged: (int i) {
-                        Haptics.select();
-                        setState(() => _page = i);
-                      },
-                      children: <Widget>[
-                        _CardsPage(
-                          big: _BigCard(
-                            value: s?.insights.averageEthics,
-                            label: 'Average moral score',
-                            icon: Icons.balance_rounded,
-                            // 19/11: the average is over your companies; the
-                            // Companies tab shows it and each company.
-                            onTap: () => PageManagerState.showTab(context, BottomNavigationTab.List),
-                          ),
-                          small: _moralSmall(s),
-                        ),
-                        _CardsPage(
-                          big: _BigCard(
-                            value: s?.averageHealth,
-                            label: 'Average health score',
-                            icon: CupertinoIcons.heart_fill,
-                            onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute<void>(builder: (_) => const HistoryPage()),
+                // 28/12: before the first scan the numbers are all 0 or a
+                // dash; hide them, so a new user sees the scanner and one
+                // clear empty row, not four empty cards.
+                if (s == null || s.products.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 14.0),
+                  FadeUpIn(index: 1, child: _CompanyStrip(summary: s)),
+                  const SizedBox(height: 6.0),
+                  FadeUpIn(
+                    index: 2,
+                    child: SizedBox(
+                      // Room above and below for the cards' soft shadows.
+                      height: 8.0 + _Spec.bigCardHeight + 12.0 + _Spec.smallCardHeight + 16.0,
+                      child: PageView(
+                        controller: _pages,
+                        onPageChanged: (int i) {
+                          Haptics.select();
+                          setState(() => _page = i);
+                        },
+                        children: <Widget>[
+                          _CardsPage(
+                            big: _BigCard(
+                              value: s?.insights.averageEthics,
+                              label: 'Average moral score',
+                              icon: Icons.balance_rounded,
+                              // 19/11: the average is over your companies; the
+                              // Companies tab shows it and each company.
+                              onTap: () => PageManagerState.showTab(context, BottomNavigationTab.List),
                             ),
+                            small: _moralSmall(s),
                           ),
-                          small: _healthSmall(s),
-                        ),
-                      ],
+                          _CardsPage(
+                            big: _BigCard(
+                              value: s?.averageHealth,
+                              label: 'Average health score',
+                              icon: CupertinoIcons.heart_fill,
+                              onTap: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(builder: (_) => const HistoryPage()),
+                              ),
+                            ),
+                            small: _healthSmall(s),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                Center(child: CalPageDots(count: 2, index: _page)),
+                  Center(child: CalPageDots(count: 2, index: _page)),
+                ],
                 const SizedBox(height: 30.0),
                 FadeUpIn(
                   index: 3,
@@ -306,17 +311,17 @@ class _OwnedHomePageState extends State<OwnedHomePage> {
       _SmallCard(
         value: s?.known,
         over: '/$total',
-        label: 'Owners',
+        label: 'Owner found',
         fraction: total == 0 ? null : s!.known / total,
-        icon: CupertinoIcons.search,
+        icon: CupertinoIcons.checkmark_alt,
         color: BrandColors.accentRed,
       ),
       _SmallCard(
         value: top,
         over: top == null ? null : '%',
-        label: 'From top 3',
+        label: 'Top 3 firms',
         fraction: top == null ? null : top / 100,
-        icon: CupertinoIcons.building_2_fill,
+        icon: CupertinoIcons.chart_pie_fill,
         color: BrandColors.accentOrange,
       ),
       _SmallCard(
@@ -499,7 +504,7 @@ class _CompanyStrip extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsetsDirectional.symmetric(horizontal: _Spec.side - 4.0),
         itemCount: owners.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 4.0),
+        separatorBuilder: (_, _) => const SizedBox(width: 12.0),
         itemBuilder: (BuildContext context, int i) => _CompanyDot(tally: owners[i], known: known),
       ),
     );
@@ -525,7 +530,7 @@ class _CompanyDot extends StatelessWidget {
         scale: 0.92,
         onTap: () => openOwnerPage(context, name: tally.owner, company: tally.company),
         child: SizedBox(
-          width: 60.0,
+          width: 58.0,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -533,9 +538,10 @@ class _CompanyDot extends StatelessWidget {
                 tally.owner.capFirst(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 textScaler: TextScaler.noScaling,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 12.0,
+                  fontSize: 11.5,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
