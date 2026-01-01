@@ -1,34 +1,44 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:camera/camera.dart' show CameraImage, ImageFormatGroup, Plane;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_zxing/flutter_zxing.dart';
 import 'package:smooth_app/helpers/gs1_code.dart';
+import 'package:smooth_app/services/zxing_barcode_reader.dart';
 
 /// 25/11 2026: barcodes read from the live camera picture, before the
 /// shutter is pressed, as every barcode app does. One photo gives the
 /// readers one chance; the live picture gives them several a second while
 /// the hand moves, the focus settles and the glare shifts.
 ///
-/// The frames go to zxing-cpp in a background isolate, one at a time. A
-/// code counts when [agree] frames in a row (within [window]) read it, so
-/// a misread of one frame never opens a product.
+/// 9/12: each frame's grey (Y) pixels are read in a background isolate in
+/// one of four ways, taking turns: the whole frame made 3, 2 or 4 times
+/// smaller (a big or soft barcode reads better small, and it is quick),
+/// or the middle three quarters at full size (a small, far one). On the
+/// 240 test photos with a barcode that read 223 within 2-3 frames and
+/// none wrong; the middle at full size alone (until 8/12) read 124.
+///
+/// A code counts once it was read in two of the last [keep] frames and
+/// in two frames more than any other code ([agreed]). Single frames
+/// misread often (a UPC "0118702996153" read inside "5740700996153"), and
+/// the same misread can repeat on a still picture.
 class LiveBarcodeReader {
-  LiveBarcodeReader({required this.onCode, this.agree = 2, this.window = const Duration(milliseconds: 1500)});
+  LiveBarcodeReader({required this.onCode, this.window = const Duration(seconds: 2), this.keep = 8});
 
   /// Called once per [start] with the product code.
   final void Function(String code) onCode;
-  final int agree;
   final Duration window;
+  final int keep;
 
   static const int _formats = Format.ean13 | Format.ean8 | Format.upca | Format.upce;
 
   bool _running = false;
   bool _busy = false;
   bool _done = false;
-  String? _last;
-  int _seen = 0;
-  DateTime _lastAt = DateTime.fromMillisecondsSinceEpoch(0);
+  final List<(DateTime, Set<String>)> _frames = <(DateTime, Set<String>)>[];
 
   /// Frames read since [start], for the log.
   int frames = 0;
@@ -46,29 +56,16 @@ class LiveBarcodeReader {
 
   Future<void> start() async {
     _done = false;
-    _last = null;
-    _seen = 0;
+    _frames.clear();
     frames = 0;
     _ms = 0;
     _recentMs = 0;
     _nextAt = DateTime.fromMillisecondsSinceEpoch(0);
-    if (_running) {
-      return;
-    }
     _running = true;
-    try {
-      await zx.startCameraProcessing();
-    } catch (_) {
-      _running = false;
-    }
   }
 
   void stop() {
-    if (!_running) {
-      return;
-    }
     _running = false;
-    zx.stopCameraProcessing();
   }
 
   /// For the camera's image stream; frames that come while one is being
@@ -77,54 +74,33 @@ class LiveBarcodeReader {
     if (!_running || _busy || _done || DateTime.now().isBefore(_nextAt)) {
       return;
     }
+    final ImageFormatGroup group = image.format.group;
+    if (group != ImageFormatGroup.yuv420 && group != ImageFormatGroup.nv21) {
+      return;
+    }
     _busy = true;
     final Stopwatch watch = Stopwatch()..start();
     try {
-      final int format = cameraImageFormat(image);
-      if (format == ImageFormat.none) {
-        return;
-      }
-      // The middle three quarters, where the brackets are.
-      final int w = (image.width * 0.75).round();
-      final int h = (image.height * 0.75).round();
-      final Codes result = await zx.processCameraImageMulti(
-        image,
-        DecodeParams(
-          imageFormat: format,
-          format: _formats,
-          width: image.width,
-          height: image.height,
-          cropLeft: (image.width - w) ~/ 2,
-          cropTop: (image.height - h) ~/ 2,
-          cropWidth: w,
-          cropHeight: h,
-          tryHarder: true,
-          tryRotate: true,
-          tryInverted: false,
-          tryDownscale: true,
-          maxNumberOfSymbols: 3,
-          isMultiScan: true,
-          maxSize: math.max(w, h),
-        ),
-      );
+      final Plane plane = image.planes.first;
+      final Uint8List y = plane.bytes;
+      final int width = image.width;
+      final int height = image.height;
+      final int stride = plane.bytesPerRow;
+      final int way = frames % ways;
+      final List<String> texts = await Isolate.run(() => readFrame(y, width, height, stride, way));
       frames++;
       _ms += watch.elapsedMilliseconds;
       _recentMs += watch.elapsedMilliseconds;
       if (frames == 1 || frames % 30 == 0) {
         // For the device log: proof the live picture is being read, and how fast.
         final int recent = frames == 1 ? _recentMs : _recentMs ~/ 30;
-        debugPrint('OWNED_LIVE frames=$frames avgMs=${_ms ~/ frames} recentMs=$recent size=${image.width}x${image.height} read=${result.codes.length}');
+        debugPrint('OWNED_LIVE frames=$frames avgMs=${_ms ~/ frames} recentMs=$recent size=${width}x$height read=${texts.length}');
         _recentMs = 0;
       }
-      final String? code = vote(
-        <String>[
-          for (final Code c in result.codes)
-            if (c.isValid && c.text != null) c.text!,
-        ],
-        DateTime.now(),
-      );
+      final String? code = vote(texts, DateTime.now());
       if (code != null && !_done && _running) {
         _done = true;
+        debugPrint('OWNED_LIVE code=$code frames=$frames');
         onCode(code);
       }
     } catch (_) {
@@ -136,34 +112,111 @@ class LiveBarcodeReader {
     }
   }
 
+  /// How many ways a frame is read, taking turns ([frameLum]).
+  static const int ways = 4;
+
+  /// The grey pixels to read for [way]: 0, 1, 2 = the whole frame 3, 2, 4
+  /// times smaller (each pixel the average of a block); 3 = the middle
+  /// three quarters at full size. [y] has [stride] bytes a row.
+  static Lum frameLum(final Uint8List y, final int width, final int height, final int stride, final int way) {
+    if (way == 3) {
+      final int w = (width * 0.75).round();
+      final int h = (height * 0.75).round();
+      final int x0 = (width - w) ~/ 2;
+      final int y0 = (height - h) ~/ 2;
+      final Uint8List out = Uint8List(w * h);
+      for (int r = 0; r < h; r++) {
+        final int from = (y0 + r) * stride + x0;
+        out.setRange(r * w, r * w + w, y, from);
+      }
+      return Lum(out, w, h);
+    }
+    final int k = const <int>[3, 2, 4][way];
+    final int w = width ~/ k;
+    final int h = height ~/ k;
+    final Uint8List out = Uint8List(w * h);
+    final Uint32List sums = Uint32List(w);
+    final int n = k * k;
+    for (int r = 0; r < h; r++) {
+      sums.fillRange(0, w, 0);
+      for (int dy = 0; dy < k; dy++) {
+        final int row = (r * k + dy) * stride;
+        for (int x = 0, i = row; x < w; x++) {
+          int s = 0;
+          for (int dx = 0; dx < k; dx++) {
+            s += y[i++];
+          }
+          sums[x] += s;
+        }
+      }
+      final int o = r * w;
+      for (int x = 0; x < w; x++) {
+        out[o + x] = sums[x] ~/ n;
+      }
+    }
+    return Lum(out, w, h);
+  }
+
+  /// The barcodes zxing-cpp reads in one frame, in the isolate.
+  static List<String> readFrame(final Uint8List y, final int width, final int height, final int stride, final int way) {
+    final Lum lum = frameLum(y, width, height, stride, way);
+    final Codes result = zx.readBarcodes(
+      lum.pixels,
+      DecodeParams(
+        imageFormat: ImageFormat.lum,
+        format: _formats,
+        width: lum.width,
+        height: lum.height,
+        tryHarder: true,
+        tryRotate: true,
+        tryInverted: false,
+        tryDownscale: true,
+        maxNumberOfSymbols: 3,
+        isMultiScan: true,
+        maxSize: math.max(lum.width, lum.height),
+      ),
+    );
+    return <String>[
+      for (final Code c in result.codes)
+        if (c.isValid && c.text != null) c.text!,
+    ];
+  }
+
   /// A right check digit, and not a shop's weighed-food code. EAN-8 codes
   /// starting with 2 do count: Lidl prints its own brands with them.
   static bool _counts(final String code) =>
       Gs1Code.hasValidCheckDigit(code) && !(code.length == 13 && Gs1Code.isInStoreCode(code));
 
-  /// The product code to open, once [agree] frames in a row read the same
-  /// one; null until then. [texts] are what one frame read.
+  /// The product code to open, once it was read in two of the last [keep]
+  /// frames (within [window]) and in two frames more than any other code;
+  /// null until then. [texts] are what one frame read.
   String? vote(final List<String> texts, final DateTime now) {
-    final List<String> codes = <String>{
-      for (final String t in texts)
-        if (Gs1Code.toProductCode(t) case final String p when _counts(p)) p,
-    }.toList();
-    if (codes.length != 1) {
-      // Nothing, or several products in view: wait for a clearer frame.
-      if (codes.isEmpty && now.difference(_lastAt) > window) {
-        _last = null;
-        _seen = 0;
+    _frames.add((
+      now,
+      <String>{
+        for (final String t in texts)
+          if (Gs1Code.toProductCode(t) case final String p when _counts(p)) p,
+      },
+    ));
+    _frames.removeWhere(((DateTime, Set<String>) f) => now.difference(f.$1) > window);
+    while (_frames.length > keep) {
+      _frames.removeAt(0);
+    }
+    final Map<String, int> seen = <String, int>{};
+    for (final (DateTime, Set<String>) f in _frames) {
+      for (final String c in f.$2) {
+        seen[c] = (seen[c] ?? 0) + 1;
       }
-      return null;
     }
-    final String code = codes.single;
-    if (code == _last && now.difference(_lastAt) <= window) {
-      _seen++;
-    } else {
-      _last = code;
-      _seen = 1;
-    }
-    _lastAt = now;
-    return _seen >= agree ? code : null;
+    final List<String> ok = agreed(seen);
+    return ok.length == 1 ? ok.single : null;
   }
+
+  /// Codes in two frames, and in two frames more than any other code.
+  static List<String> agreed(final Map<String, int> seen) => <String>[
+    for (final MapEntry<String, int> e in seen.entries)
+      if (e.value >= 2 &&
+          seen.entries.every((final MapEntry<String, int> o) => o.key == e.key || e.value >= o.value + 2))
+        e.key,
+  ];
 }
