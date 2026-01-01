@@ -11,26 +11,43 @@ void main() {
   final DateTime t0 = DateTime(2026, 11, 25, 12);
   LiveBarcodeReader reader() => LiveBarcodeReader(onCode: (_) {});
 
+  // Each frame read by zxing-cpp in the next way, as the camera does.
+  final Map<LiveBarcodeReader, int> ways = <LiveBarcodeReader, int>{};
+  String? v(final LiveBarcodeReader r, final List<String> codes, final DateTime t) {
+    final int way = ways[r] = ((ways[r] ?? -1) + 1) % LiveBarcodeReader.ways;
+    return r.vote(<(String, String)>[for (final String c in codes) ('z$way', c)], t);
+  }
+
   test('two frames reading the same code open it', () {
     final LiveBarcodeReader r = reader();
-    expect(r.vote(<String>['3017620422003'], t0), isNull);
-    expect(r.vote(<String>['3017620422003'], t0.add(const Duration(milliseconds: 300))), '3017620422003');
+    expect(v(r, <String>['3017620422003'], t0), isNull);
+    expect(v(r, <String>['3017620422003'], t0.add(const Duration(milliseconds: 300))), '3017620422003');
   });
 
   test('a misread in one frame does not open anything; the code must lead by two frames', () {
     final LiveBarcodeReader r = reader();
-    expect(r.vote(<String>['3017620422003'], t0), isNull);
-    expect(r.vote(<String>['5000112637922'], t0.add(const Duration(milliseconds: 200))), isNull);
-    expect(r.vote(<String>['5000112637922'], t0.add(const Duration(milliseconds: 400))), isNull);
-    expect(r.vote(<String>['5000112637922'], t0.add(const Duration(milliseconds: 600))), '5000112637922');
+    expect(v(r, <String>['3017620422003'], t0), isNull);
+    expect(v(r, <String>['5000112637922'], t0.add(const Duration(milliseconds: 200))), isNull);
+    expect(v(r, <String>['5000112637922'], t0.add(const Duration(milliseconds: 400))), isNull);
+    expect(v(r, <String>['5000112637922'], t0.add(const Duration(milliseconds: 600))), '5000112637922');
   });
 
   test('a misread repeated as often as the right code opens nothing (9/12)', () {
     final LiveBarcodeReader r = reader();
     for (int i = 0; i < 6; i++) {
       final DateTime t = t0.add(Duration(milliseconds: 200 * i));
-      expect(r.vote(<String>[if (i.isEven) '5740700996153' else '0118702996153'], t), isNull);
+      expect(v(r, <String>[if (i.isEven) '5740700996153' else '0118702996153'], t), isNull);
     }
+  });
+
+  test('the same reader and picture misreading again opens nothing; another one confirms (9/12)', () {
+    final LiveBarcodeReader r = reader();
+    for (int i = 0; i < 6; i++) {
+      expect(r.vote(<(String, String)>[('z1', '0130640000006')], t0.add(Duration(milliseconds: 150 * i))), isNull);
+    }
+    final LiveBarcodeReader q = reader();
+    expect(q.vote(<(String, String)>[('z1', '3017620422003')], t0), isNull);
+    expect(q.vote(<(String, String)>[('v1', '3017620422003')], t0.add(const Duration(milliseconds: 150))), '3017620422003');
   });
 
   test('frames are read four ways: 3, 2, 4 times smaller and the middle', () {
@@ -57,31 +74,31 @@ void main() {
 
   test('frames too far apart start over', () {
     final LiveBarcodeReader r = reader();
-    expect(r.vote(<String>['3017620422003'], t0), isNull);
-    expect(r.vote(<String>['3017620422003'], t0.add(const Duration(seconds: 3))), isNull);
+    expect(v(r, <String>['3017620422003'], t0), isNull);
+    expect(v(r, <String>['3017620422003'], t0.add(const Duration(seconds: 3))), isNull);
   });
 
   test('a wrong check digit, a shop code or two products in view wait', () {
     final LiveBarcodeReader r = reader();
     for (int i = 0; i < 3; i++) {
       final DateTime t = t0.add(Duration(milliseconds: 200 * i));
-      expect(r.vote(<String>['3017620422004'], t), isNull);
-      expect(r.vote(<String>['2012345678903'], t), isNull);
-      expect(r.vote(<String>['3017620422003', '5000112637922'], t), isNull);
+      expect(v(r, <String>['3017620422004'], t), isNull);
+      expect(v(r, <String>['2012345678903'], t), isNull);
+      expect(v(r, <String>['3017620422003', '5000112637922'], t), isNull);
     }
   });
 
   test('Lidl EAN-8 codes starting with 2 count', () {
     final LiveBarcodeReader r = reader();
-    expect(r.vote(<String>['20004101'], t0), isNull);
-    expect(r.vote(<String>['20004101'], t0.add(const Duration(milliseconds: 200))), '20004101');
+    expect(v(r, <String>['20004101'], t0), isNull);
+    expect(v(r, <String>['20004101'], t0.add(const Duration(milliseconds: 200))), '20004101');
   });
 
   test('an empty frame between two reads does not reset', () {
     final LiveBarcodeReader r = reader();
-    expect(r.vote(<String>['3017620422003'], t0), isNull);
-    expect(r.vote(const <String>[], t0.add(const Duration(milliseconds: 150))), isNull);
-    expect(r.vote(<String>['3017620422003'], t0.add(const Duration(milliseconds: 300))), '3017620422003');
+    expect(v(r, <String>['3017620422003'], t0), isNull);
+    expect(v(r, <String>[], t0.add(const Duration(milliseconds: 150))), isNull);
+    expect(v(r, <String>['3017620422003'], t0.add(const Duration(milliseconds: 300))), '3017620422003');
   });
 
   test('a photo becomes a camera-sized grey frame', () {

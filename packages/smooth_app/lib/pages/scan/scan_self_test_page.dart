@@ -136,7 +136,7 @@ class _ScanSelfTestPageState extends State<ScanSelfTestPage> {
           final Lum? frame = await LiveBarcodeReader.stillFrameInIsolate(bytes);
           if (frame != null) {
             final Stopwatch lw = Stopwatch()..start();
-            final (String?, int) live = await LiveBarcodeReader(onCode: (_) {}).readStill(frame);
+            final (String?, int) live = await LiveBarcodeReader(onCode: (_) {}).readStill(frame, logReads: true);
             item.live = live.$1 != null && _norm(live.$1!) == _norm(item.code);
             _log('LIVE ${item.live! ? 'OK  ' : (live.$1 == null ? 'MISS' : 'WRONG')} ${item.file} want=${item.code} '
                 'got=${live.$1 ?? '-'} frames=${live.$2} ms=${lw.elapsedMilliseconds}');

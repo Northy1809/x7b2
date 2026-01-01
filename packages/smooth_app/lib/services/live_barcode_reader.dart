@@ -41,7 +41,7 @@ class LiveBarcodeReader {
   bool _running = false;
   bool _busy = false;
   bool _done = false;
-  final List<(DateTime, Set<String>)> _frames = <(DateTime, Set<String>)>[];
+  final List<(DateTime, Set<(String, String)>)> _frames = <(DateTime, Set<(String, String)>)>[];
 
   /// Frames read since [start], for the log.
   int frames = 0;
@@ -92,10 +92,10 @@ class LiveBarcodeReader {
       final int way = frames % ways;
       final bool vision = _vision;
       final (List<String>, Lum?) read = await readInIsolate(y, width, height, stride, way, vision);
-      final List<String> texts = <String>[...read.$1];
+      final List<(String, String)> texts = <(String, String)>[for (final String t in read.$1) ('z$way', t)];
       final Lum? small = read.$2;
       if (small != null) {
-        texts.addAll(await _visionCodes(small));
+        texts.addAll(<(String, String)>[for (final String t in await _visionCodes(small)) ('v${_visionWay(way)}', t)]);
       }
       frames++;
       _ms += watch.elapsedMilliseconds;
@@ -186,8 +186,12 @@ class LiveBarcodeReader {
     return const <String>[];
   }
 
+  /// Which of the smaller pictures Apple Vision reads for [way]: the same
+  /// as zxing-cpp's, but the 2 times smaller one for the full-size middle.
+  static int _visionWay(final int way) => way == 3 ? 1 : way;
+
   /// The barcodes zxing-cpp reads in one frame, in the isolate, and with
-  /// [forVision] the frame 2 times smaller for Apple Vision.
+  /// [forVision] the picture for Apple Vision ([_visionWay]).
   static (List<String>, Lum?) readFrame(
     final Uint8List y,
     final int width,
@@ -197,7 +201,7 @@ class LiveBarcodeReader {
     final bool forVision = false,
   }) {
     final Lum lum = frameLum(y, width, height, stride, way);
-    final Lum? small = forVision ? (way == 1 ? lum : frameLum(y, width, height, stride, 1)) : null;
+    final Lum? small = forVision ? (way == 3 ? frameLum(y, width, height, stride, 1) : lum) : null;
     final Codes result = zx.readBarcodes(
       lum.pixels,
       DecodeParams(
@@ -226,7 +230,7 @@ class LiveBarcodeReader {
   /// For the self-test (9/12): a still picture read the way the camera's
   /// frames are, frame after frame (150 ms apart, the four ways in turn,
   /// Apple Vision too), until a code counts. The code and the frames used.
-  Future<(String?, int)> readStill(final Lum frame, {final int maxFrames = 12}) async {
+  Future<(String?, int)> readStill(final Lum frame, {final int maxFrames = 12, final bool logReads = false}) async {
     await start();
     final DateTime t0 = DateTime(2026);
     for (int i = 0; i < maxFrames; i++) {
@@ -236,9 +240,12 @@ class LiveBarcodeReader {
       final int w = frame.width;
       final int h = frame.height;
       final (List<String>, Lum?) read = await readInIsolate(y, w, h, w, way, vision);
-      final List<String> texts = <String>[...read.$1];
+      final List<(String, String)> texts = <(String, String)>[for (final String t in read.$1) ('z$way', t)];
       if (read.$2 != null) {
-        texts.addAll(await _visionCodes(read.$2!));
+        texts.addAll(<(String, String)>[for (final String t in await _visionCodes(read.$2!)) ('v${_visionWay(way)}', t)]);
+      }
+      if (logReads && texts.isNotEmpty) {
+        debugPrint('OWNED_LIVEREAD $i ${texts.map(((String, String) r) => '${r.$1}=${r.$2}').join(' ')}');
       }
       final String? code = vote(texts, t0.add(Duration(milliseconds: 150 * i)));
       if (code != null) {
@@ -290,27 +297,37 @@ class LiveBarcodeReader {
       Gs1Code.hasValidCheckDigit(code) && !(code.length == 13 && Gs1Code.isInStoreCode(code));
 
   /// The product code to open, once it was read in two of the last [keep]
-  /// frames (within [window]) and in two frames more than any other code;
-  /// null until then. [texts] are what one frame read.
-  String? vote(final List<String> texts, final DateTime now) {
+  /// frames (within [window]), in two frames more than any other code, and
+  /// by two different readers or pictures (sources); null until then.
+  /// [reads] are what one frame read: (source, text). Sources are "z0".."z3"
+  /// (zxing-cpp, way 0-3) and "v0".."v2" (Apple Vision on picture 0-2).
+  ///
+  /// 9/12: on the phone two still test photos gave a wrong code twice from
+  /// the same reader and picture (a still picture repeats its misread); no
+  /// misread was ever made by two different ones.
+  String? vote(final List<(String, String)> reads, final DateTime now) {
     _frames.add((
       now,
-      <String>{
-        for (final String t in texts)
-          if (Gs1Code.toProductCode(t) case final String p when _counts(p)) p,
+      <(String, String)>{
+        for (final (String, String) r in reads)
+          if (Gs1Code.toProductCode(r.$2) case final String p when _counts(p)) (r.$1, p),
       },
     ));
-    _frames.removeWhere(((DateTime, Set<String>) f) => now.difference(f.$1) > window);
+    _frames.removeWhere(((DateTime, Set<(String, String)>) f) => now.difference(f.$1) > window);
     while (_frames.length > keep) {
       _frames.removeAt(0);
     }
     final Map<String, int> seen = <String, int>{};
-    for (final (DateTime, Set<String>) f in _frames) {
-      for (final String c in f.$2) {
+    final Map<String, Set<String>> from = <String, Set<String>>{};
+    for (final (DateTime, Set<(String, String)>) f in _frames) {
+      for (final String c in <String>{for (final (String, String) r in f.$2) r.$2}) {
         seen[c] = (seen[c] ?? 0) + 1;
       }
+      for (final (String, String) r in f.$2) {
+        (from[r.$2] ??= <String>{}).add(r.$1);
+      }
     }
-    final List<String> ok = agreed(seen);
+    final List<String> ok = agreed(seen).where((String c) => (from[c]?.length ?? 0) >= 2).toList();
     return ok.length == 1 ? ok.single : null;
   }
 
