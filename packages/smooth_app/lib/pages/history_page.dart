@@ -108,7 +108,10 @@ class _HistoryPageState extends State<HistoryPage> {
         return const CalPage(
           title: title,
           children: <Widget>[
-            Padding(padding: EdgeInsetsDirectional.only(top: 80.0), child: Center(child: CalLoader())),
+            Padding(
+              padding: EdgeInsetsDirectional.only(top: 80.0),
+              child: Center(child: CalLoader()),
+            ),
           ],
         );
       }
@@ -157,7 +160,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 direction: DismissDirection.endToStart,
                 onDismissed: (_) => unawaited(_remove(p)),
                 background: const _SwipeBackground(),
-                child: ScanRow(product: p, owner: s.ownerOf(p), seen: seen),
+                child: ScanRow(product: p, owner: s.ownerOf(p), seen: seen, clockOnly: true),
               ),
             ),
           ),

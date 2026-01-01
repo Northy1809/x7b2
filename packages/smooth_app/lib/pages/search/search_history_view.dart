@@ -15,6 +15,7 @@ import 'package:smooth_app/services/ethics_db.dart';
 import 'package:smooth_app/services/ownership_local_db.dart';
 import 'package:smooth_app/widgets/cal_kit.dart';
 import 'package:smooth_app/widgets/cal_ui.dart';
+import 'package:smooth_app/widgets/company_logo.dart';
 
 /// What the search shows before anything is typed, as Cal AI's food
 /// search (16/11): "Recently searched" and "Suggestions" as grey two-line
@@ -262,6 +263,10 @@ class _QueryRow extends StatelessWidget {
           decoration: calRowDecoration(context, radius: 16.0),
           child: Row(
             children: <Widget>[
+              if (o != null) ...<Widget>[
+                CompanyLogo(names: <String?>[o.owner], size: 40.0, radius: 11.0),
+                const SizedBox(width: 12.0),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,12 +285,10 @@ class _QueryRow extends StatelessWidget {
                     const SizedBox(height: 3.0),
                     Row(
                       children: <Widget>[
-                        Icon(
-                          o == null ? (leading ?? CupertinoIcons.search) : CupertinoIcons.building_2_fill,
-                          size: 13.0,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                        const SizedBox(width: 5.0),
+                        if (o == null) ...<Widget>[
+                          Icon(leading ?? CupertinoIcons.search, size: 13.0, color: theme.colorScheme.onSurface),
+                          const SizedBox(width: 5.0),
+                        ],
                         Flexible(
                           child: Text(
                             o == null ? 'Search again' : o.owner.capFirst(),
@@ -298,10 +301,7 @@ class _QueryRow extends StatelessWidget {
                           Text(' · ', style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: muted)),
                           Icon(Icons.balance_rounded, size: 12.0, color: theme.colorScheme.onSurface),
                           const SizedBox(width: 3.0),
-                          Text(
-                            '${o!.score}',
-                            style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: muted),
-                          ),
+                          Text('${o!.score}', style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: muted)),
                         ],
                       ],
                     ),

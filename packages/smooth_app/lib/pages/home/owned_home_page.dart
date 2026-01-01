@@ -31,11 +31,7 @@ import 'package:smooth_app/widgets/owned_mark.dart';
 
 /// Everything the home page shows, worked out from the scan history.
 class HomeSummary {
-  HomeSummary({
-    required this.products,
-    required this.insights,
-    required this.lastSeen,
-  });
+  HomeSummary({required this.products, required this.insights, required this.lastSeen});
 
   /// Newest first.
   final List<Product> products;
@@ -96,9 +92,8 @@ class HomeSummary {
         if (HealthScore.fromProduct(p).score case final int s) s,
   ];
 
-  int? get averageHealth => healthScores.isEmpty
-      ? null
-      : (healthScores.fold(0, (int a, int b) => a + b) / healthScores.length).round();
+  int? get averageHealth =>
+      healthScores.isEmpty ? null : (healthScores.fold(0, (int a, int b) => a + b) / healthScores.length).round();
 
   /// Rated food at 50 or more / 25-49 / under 25 (the score bands).
   int get healthGood => healthScores.where((int s) => s >= 50).length;
@@ -202,10 +197,19 @@ class _OwnedHomePageState extends State<OwnedHomePage> {
             return ListView(
               padding: EdgeInsetsDirectional.fromSTEB(0.0, pad.top + 14.0, 0.0, pad.bottom + 120.0),
               children: <Widget>[
-                const FadeUpIn(index: 0, child: Padding(padding: inset, child: _Header())),
+                const FadeUpIn(
+                  index: 0,
+                  child: Padding(padding: inset, child: _Header()),
+                ),
                 const SizedBox(height: 16.0),
                 // 17/11: the scanner first, the app's main action.
-                FadeUpIn(index: 1, child: Padding(padding: inset, child: HomeScannerCard(onOpen: widget.onScan))),
+                FadeUpIn(
+                  index: 1,
+                  child: Padding(
+                    padding: inset,
+                    child: HomeScannerCard(onOpen: widget.onScan),
+                  ),
+                ),
                 // 28/12: before the first scan the numbers are all 0 or a
                 // dash; hide them, so a new user sees the scanner and one
                 // clear empty row, not four empty cards.
@@ -241,9 +245,9 @@ class _OwnedHomePageState extends State<OwnedHomePage> {
                               value: s?.averageHealth,
                               label: 'Average health score',
                               icon: CupertinoIcons.heart_fill,
-                              onTap: () => Navigator.of(context).push<void>(
-                                MaterialPageRoute<void>(builder: (_) => const HistoryPage()),
-                              ),
+                              onTap: () => Navigator.of(
+                                context,
+                              ).push<void>(MaterialPageRoute<void>(builder: (_) => const HistoryPage())),
                             ),
                             small: _healthSmall(s),
                           ),
@@ -261,9 +265,9 @@ class _OwnedHomePageState extends State<OwnedHomePage> {
                     child: CalSectionTitle(
                       'Recently scanned',
                       action: s != null && s.products.isNotEmpty ? 'See all' : null,
-                      onAction: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(builder: (_) => const HistoryPage()),
-                      ),
+                      onAction: () => Navigator.of(
+                        context,
+                      ).push<void>(MaterialPageRoute<void>(builder: (_) => const HistoryPage())),
                     ),
                   ),
                 ),
@@ -282,7 +286,10 @@ class _OwnedHomePageState extends State<OwnedHomePage> {
                   ),
                 ),
                 if (s != null && s.products.isEmpty && PendingScans.instance.scans.isEmpty)
-                  const FadeUpIn(index: 4, child: Padding(padding: inset, child: _EmptyRow()))
+                  const FadeUpIn(
+                    index: 4,
+                    child: Padding(padding: inset, child: _EmptyRow()),
+                  )
                 else if (s != null)
                   for (int i = 0; i < s.products.length && i < 12; i++)
                     Padding(
@@ -478,7 +485,11 @@ class _CompanyStrip extends StatelessWidget {
               for (int i = 0; i < 4; i++) ...<Widget>[
                 SizedBox.square(
                   dimension: 46.0,
-                  child: CustomPaint(painter: _DottedRing(color: theme.brightness == Brightness.dark ? BrandColors.mutedDark : BrandColors.faint)),
+                  child: CustomPaint(
+                    painter: _DottedRing(
+                      color: theme.brightness == Brightness.dark ? BrandColors.mutedDark : BrandColors.faint,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 10.0),
               ],
@@ -486,10 +497,7 @@ class _CompanyStrip extends StatelessWidget {
                 child: Text(
                   'Companies you buy from show up here',
                   maxLines: 2,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 13.0,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: theme.colorScheme.onSurfaceVariant),
                 ),
               ),
             ],
@@ -540,10 +548,7 @@ class _CompanyDot extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 textScaler: TextScaler.noScaling,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11.5,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 5.0),
               SizedBox.square(
@@ -555,11 +560,7 @@ class _CompanyDot extends StatelessWidget {
                       fraction: known == 0 ? null : tally.count / known,
                       size: 50.0,
                       stroke: 3.0,
-                      child: CompanyLogo(
-                        names: <String?>[tally.owner, tally.company?.name],
-                        size: 38.0,
-                        radius: 19.0,
-                      ),
+                      child: CompanyLogo(names: <String?>[tally.owner, tally.company?.name], size: 38.0, radius: 19.0),
                     ),
                     if (avoided)
                       PositionedDirectional(
@@ -706,10 +707,7 @@ class _SmallCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textScaler: TextScaler.noScaling,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 13.0,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: theme.colorScheme.onSurfaceVariant),
             ),
             const Spacer(),
             Center(
@@ -732,11 +730,15 @@ class _SmallCard extends StatelessWidget {
 /// product with the time in grey, the owner as the big line, and the two
 /// scores under it.
 class ScanRow extends StatelessWidget {
-  const ScanRow({required this.product, required this.owner, required this.seen});
+  const ScanRow({required this.product, required this.owner, required this.seen, this.clockOnly = false});
 
   final Product product;
   final OwnerTally? owner;
   final DateTime? seen;
+
+  /// Under a day heading (History) the day is already said: show the clock
+  /// on every row instead of repeating the date.
+  final bool clockOnly;
 
   String? get _time {
     final DateTime? t = seen;
@@ -746,7 +748,7 @@ class ScanRow extends StatelessWidget {
     final DateTime now = DateTime.now();
     final int h = t.hour % 12 == 0 ? 12 : t.hour % 12;
     final String clock = '$h:${t.minute.toString().padLeft(2, '0')}${t.hour < 12 ? 'am' : 'pm'}';
-    if (t.year == now.year && t.month == now.month && t.day == now.day) {
+    if (clockOnly || (t.year == now.year && t.month == now.month && t.day == now.day)) {
       return clock;
     }
     const List<String> m = <String>['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -768,9 +770,15 @@ class ScanRow extends StatelessWidget {
     final String? time = _time;
     final String? url = product.imageFrontSmallUrl ?? product.imageFrontUrl;
     final Color muted = theme.colorScheme.onSurfaceVariant;
+    // No pack photo: the owner's logo on a quiet tile, so the row still says
+    // something at a glance instead of showing an empty cart.
     final Widget placeholder = ColoredBox(
-      color: dark ? BrandColors.hairlineDark : const Color(0xFFEFEEF4),
-      child: Icon(CupertinoIcons.cart, size: 30.0, color: dark ? BrandColors.mutedDark : BrandColors.faint),
+      color: dark ? BrandColors.hairlineDark : const Color(0xFFF3F2F7),
+      child: Center(
+        child: owner == null
+            ? Icon(CupertinoIcons.cube_box, size: 28.0, color: dark ? BrandColors.mutedDark : BrandColors.faint)
+            : CompanyLogo(names: <String?>[owner!.owner, owner!.company?.name], size: 60.0, radius: 15.0),
+      ),
     );
     return PressScale(
       scale: 0.97,
@@ -801,10 +809,7 @@ class ScanRow extends StatelessWidget {
                     PositionedDirectional(
                       top: 14.0,
                       end: 12.0,
-                      child: Text(
-                        time,
-                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: muted),
-                      ),
+                      child: Text(time, style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: muted)),
                     ),
                   Padding(
                     padding: const EdgeInsetsDirectional.fromSTEB(16.0, 0.0, 12.0, 0.0),
