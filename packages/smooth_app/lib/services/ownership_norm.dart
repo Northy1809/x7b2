@@ -31,7 +31,8 @@ class OwnershipNorm {
     String s = _fold(input.toLowerCase());
     // OFF sometimes stores escaped apostrophes (C\'est).
     s = s.replaceAll('&', ' and ').replaceAll(r'\', '').replaceAll("'", '').replaceAll('’', '');
-    s = s.replaceAll('ø', 'o').replaceAll('æ', 'ae').replaceAll('å', 'a').replaceAll('ß', 'ss');
+    // 1/12: 'œ' was a space: "Cœur de Lion" read as the brand "Lion" (Nestlé).
+    s = s.replaceAll('ø', 'o').replaceAll('æ', 'ae').replaceAll('œ', 'oe').replaceAll('å', 'a').replaceAll('ß', 'ss');
     s = s.replaceAll(_nonWord, ' ');
     return s.replaceAll(_spaces, ' ').trim();
   }

@@ -57,6 +57,37 @@ void main() {
       expect(BarcodeRescue.fromText(<String>['Best before 12.03.2027', '400 g', 'Tel. 800 123 456']), isNull);
     });
 
+    test('1/12: digit groups from other text are never joined into a code', () {
+      // 4 + 0 + 2014 ... once gave a valid but wrong code.
+      expect(BarcodeRescue.fromText(<String>['- N28.3-2014', 'e50g', '7614 5513', 'Tel 4 00840 163826']), '76145513');
+      // One digit dropped: 1 + 5 + 6 is no barcode's layout.
+      expect(BarcodeRescue.fromText(<String>['4', '00840 163826']), isNull);
+    });
+
+    test('1/12: the halves of an EAN-8 on two lines need their places', () {
+      // Swapped halves keep a right check digit: the order is unknown.
+      expect(BarcodeRescue.fromText(<String>['7239', '8715']), isNull);
+      expect(
+        BarcodeRescue.fromLines(const <PackTextLine>[
+          PackTextLine('7239', 20, left: 300, top: 500),
+          PackTextLine('8715', 20, left: 100, top: 502),
+        ]),
+        '87157239',
+      );
+      // Not on the same row: not one code.
+      expect(
+        BarcodeRescue.fromLines(const <PackTextLine>[
+          PackTextLine('8715', 20, left: 100, top: 100),
+          PackTextLine('7239', 20, left: 300, top: 500),
+        ]),
+        isNull,
+      );
+    });
+
+    test('1/12: two different codes on the photo give none', () {
+      expect(BarcodeRescue.fromText(<String>['3 017620 422003', '9638 5074']), isNull);
+    });
+
     test('shop-only codes (weighed food) do not count', () {
       // 2 + 12 digits with a right check digit, but a shop's own code.
       expect(BarcodeRescue.fromText(<String>['2012345678903']), isNull);

@@ -23,7 +23,7 @@ OwnershipLocalDb _db() => OwnershipLocalDb.fromJson(<String, dynamic>{
   'strings': <String>['Ferrero SpA', 'Nutella', 'Savencia', 'Cœur de Lion'],
   'brands': <String, dynamic>{
     'nutella': <dynamic>[0, 'w', <int>[1, 0], ''],
-    'c ur de lion': <dynamic>[2, 'w', <int>[3, 2], ''],
+    'coeur de lion': <dynamic>[2, 'w', <int>[3, 2], ''],
   },
   'by_country': <String, dynamic>{},
   'prefix': <String, dynamic>{},

@@ -125,7 +125,7 @@ class PhotoAnalyzer {
     // 20/11: the bars were not readable (blur, glare, a curved pack); the
     // digits printed under them often are.
     if (barcode == null) {
-      barcode = BarcodeRescue.fromText(lines);
+      barcode = BarcodeRescue.fromLines(text.lines);
       how = barcode == null ? '' : 'digits';
     }
     // 23/11: still none: the bars again on clearer versions of the photo,

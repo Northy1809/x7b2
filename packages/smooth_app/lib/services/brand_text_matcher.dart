@@ -7,10 +7,18 @@ import 'package:smooth_app/services/ownership_norm.dart';
 /// A line of text read off a photo, with its height (any unit: only the
 /// ratio to the biggest line counts — the brand is usually the biggest).
 class PackTextLine {
-  const PackTextLine(this.text, this.height);
+  const PackTextLine(this.text, this.height, {this.left = -1, this.top = -1});
 
   final String text;
   final double height;
+
+  /// Where the line starts on the photo (same unit as [height]); -1 when
+  /// not known. 1/12: the two halves of an EAN-8 read as two lines can only
+  /// be put in order by where they are: swapped, the check digit still fits.
+  final double left;
+  final double top;
+
+  bool get placed => left >= 0 && top >= 0;
 }
 
 /// A brand found on the pack, with the owner the offline DB gives it.
@@ -71,15 +79,15 @@ class BrandTextMatcher {
     }
     final double hmax = lines.map((PackTextLine l) => l.height).fold(0.0, math.max);
     final Map<String, (double, String)> best = <String, (double, String)>{};
-    for (final PackTextLine line in lines) {
-      final List<String> tokens = OwnershipNorm.norm(line.text).split(' ').where((String t) => t.isNotEmpty).toList();
-      if (tokens.isEmpty) {
-        continue;
-      }
+    void scan(final List<String> tokens, final double height, {final int split = 0, final bool partnered = false}) {
       final int lineLength = tokens.join(' ').length;
-      final double rel = hmax <= 0 ? 1.0 : line.height / hmax;
+      final double rel = hmax <= 0 ? 1.0 : height / hmax;
       for (int n = math.min(_maxWords, tokens.length); n >= 1; n--) {
         for (int i = 0; i + n <= tokens.length; i++) {
+          // Two lines read as one: only the runs that cross from one to the other.
+          if (split > 0 && (i >= split || i + n <= split)) {
+            continue;
+          }
           final String gram = tokens.sublist(i, i + n).join(' ');
           final String key = OwnershipNorm.normCore(gram);
           if (OwnershipNorm.stopBrands.contains(key) ||
@@ -90,12 +98,74 @@ class BrandTextMatcher {
             continue;
           }
           final double cover = gram.length / math.max(1, lineLength);
+          // 1/12: one word inside running text ("No soy", "Saveur ... de
+          // Poulet", "mantequilla" in the ingredients, "Solo i pomodori")
+          // was taken for a brand on the 360 test photos. One word counts
+          // only as (most of) a line of its own, as a logo is; its size
+          // does not tell (Arla, Milbona, Storck are often small).
+          if (n == 1 && split == 0 && cover < 0.6) {
+            continue;
+          }
+          // 1/12: one word of a logo set on two lines ("CŒUR" over "LION")
+          // is not the brand: "Lion" is Nestlé's, "Cœur de Lion" Savencia's.
+          // The two lines together are looked up below.
+          if (n == 1 && partnered && key.length <= 5) {
+            continue;
+          }
           final double score = rel * 2.0 + cover + math.min(n, 3) * 0.25 + math.min(key.length, 12) / 24.0;
           final (double, String)? old = best[key];
           if (old == null || score > old.$1) {
             best[key] = (score, gram);
           }
         }
+      }
+    }
+
+    List<String> words(final PackTextLine l) =>
+        OwnershipNorm.norm(l.text).split(' ').where((String t) => t.isNotEmpty).toList();
+    // A one-word line with another one-word line as big right next to it
+    // (not a pack word or a number): part of a logo on two lines. Only short
+    // words are dropped for it: long ones ("Baxters" over "Cream of
+    // Tomato", "Freshona") were right.
+    bool wordy(final List<String> w) => w.any((String t) => t.length >= 3 && int.tryParse(t) == null) &&
+        !packWords.contains(OwnershipNorm.normCore(w.join(' ')));
+    bool partnered(final int i) {
+      for (int j = 0; j < lines.length; j++) {
+        if (j == i) {
+          continue;
+        }
+        final PackTextLine a = lines[i];
+        final PackTextLine b = lines[j];
+        if (math.min(a.height, b.height) < math.max(a.height, b.height) * 0.8) {
+          continue;
+        }
+        final List<String> w = words(b);
+        if (w.length == 1 && (_nextTo(a, b, i, j) || _nextTo(b, a, j, i)) && wordy(w)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    for (int i = 0; i < lines.length; i++) {
+      final List<String> tokens = words(lines[i]);
+      if (tokens.isNotEmpty) {
+        scan(tokens, lines[i].height, partnered: tokens.length == 1 && partnered(i));
+      }
+    }
+    // 1/12: a brand set on two lines ("Ritter" over "SPORT", "tic" "tac"):
+    // each line next to the other, with letters of about the same size.
+    for (int i = 0; i < lines.length; i++) {
+      for (int j = 0; j < lines.length; j++) {
+        if (i == j || !_nextTo(lines[i], lines[j], i, j)) {
+          continue;
+        }
+        final List<String> a = words(lines[i]);
+        final List<String> b = words(lines[j]);
+        if (a.isEmpty || b.isEmpty || a.length + b.length > 6) {
+          continue;
+        }
+        scan(<String>[...a, ...b], math.min(lines[i].height, lines[j].height), split: a.length);
       }
     }
     final List<MapEntry<String, (double, String)>> ranked = best.entries.toList()
@@ -113,6 +183,25 @@ class BrandTextMatcher {
       }
     }
     return out;
+  }
+
+  /// Whether [b] reads right after [a]: below it or right of it, close,
+  /// with letters of about the same size. Without places: read next.
+  static bool _nextTo(final PackTextLine a, final PackTextLine b, final int ia, final int ib) {
+    final double big = math.max(a.height, b.height);
+    if (math.min(a.height, b.height) < big * 0.6) {
+      return false;
+    }
+    if (!a.placed || !b.placed) {
+      return ib == ia + 1;
+    }
+    final double dy = b.top - a.top;
+    final double dx = b.left - a.left;
+    // Below, starting about where it starts (or centred under it).
+    final bool below = dy > big * 0.5 && dy < big * 1.8 && dx.abs() < big * 4;
+    // Same row, to the right.
+    final bool right = dy.abs() < big * 0.5 && dx > 0 && dx < big * 8;
+    return below || right;
   }
 
   /// The brand as the DB writes it when it has it ("Nutella"), else the

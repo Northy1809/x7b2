@@ -1069,6 +1069,7 @@ crunch and
 crunchy
 crush
 crystal
+cucina
 cucina and
 cucina and amore
 cucina and tavola
@@ -3235,6 +3236,7 @@ protein and
 protein bar
 protein bread
 protein chips
+protein choco
 protein com
 protein cottage
 protein cottage cheese
@@ -3684,6 +3686,7 @@ sauce brand of the red
 sauce brand of the red devils
 sauce chile
 sauce deluxe
+sauce pimentee
 sauce plus
 sauce salade
 sauce salade 2
@@ -3768,6 +3771,7 @@ silver spoon
 silver swan
 simons
 simons food
+simply
 simply 7
 simply 7 snacks
 simply and

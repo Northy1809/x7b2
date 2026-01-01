@@ -46,7 +46,55 @@ void main() {
       ]);
       expect(c.first.name, 'Nutella');
       expect(c.first.owner.owner, 'Ferrero SpA');
-      expect(c.map((BrandCandidate b) => b.owner.owner), contains('Nestlé'));
+      // 1/12: one word inside a line of other words is no brand.
+      expect(c.map((BrandCandidate b) => b.owner.owner), isNot(contains('Nestlé')));
+    });
+
+    test('1/12: a one-word line counts, the same word in running text does not', () {
+      final BrandTextMatcher m = BrandTextMatcher(_db(), const <String>{});
+      expect(m.match(const <PackTextLine>[PackTextLine('Nesquik', 12.0), PackTextLine('cacao', 90.0)]).single.owner.owner, 'Nestlé');
+      expect(m.match(const <PackTextLine>[PackTextLine('sans nesquik ni sucre ajouté', 12.0)]), isEmpty);
+    });
+
+    test('1/12: a brand set on two lines is read as one', () {
+      final OwnershipLocalDb db = OwnershipLocalDb.fromJson(<String, dynamic>{
+        'strings': <String>['Alfred Ritter', 'Savencia', 'Nestlé'],
+        'brands': <String, dynamic>{
+          'ritter sport': <dynamic>[0, 'w', <int>[0], ''],
+          'coeur de lion': <dynamic>[1, 'w', <int>[1], ''],
+          'lion': <dynamic>[2, 'w', <int>[2], ''],
+        },
+        'by_country': <String, dynamic>{},
+        'prefix': <String, dynamic>{},
+        'emb': <String, dynamic>{},
+        'companies': <String, dynamic>{},
+      });
+      final BrandTextMatcher m = BrandTextMatcher(db, const <String>{});
+      // "Ritter" above "SPORT", letters the same size.
+      expect(
+        m.match(const <PackTextLine>[
+          PackTextLine('Ritter', 120, left: 100, top: 100),
+          PackTextLine('HAZELNUTS', 60, left: 100, top: 600),
+          PackTextLine('SPORT', 110, left: 120, top: 220),
+        ]).first.owner.owner,
+        'Alfred Ritter',
+      );
+      // "CŒUR" over "LION" (the "de" not read): not Nestlé's Lion.
+      expect(
+        m.match(const <PackTextLine>[
+          PackTextLine('CAMEMBERT', 235, left: 546, top: 75),
+          PackTextLine('COUR', 357, left: 421, top: 747),
+          PackTextLine('LION', 350, left: 541, top: 1133),
+        ]),
+        isEmpty,
+      );
+      expect(
+        m.match(const <PackTextLine>[
+          PackTextLine('CŒUR DE', 357, left: 421, top: 747),
+          PackTextLine('LION', 350, left: 541, top: 1133),
+        ]).first.owner.owner,
+        'Savencia',
+      );
     });
 
     test('skips pack words, even when the DB has them as a brand', () {

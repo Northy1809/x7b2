@@ -32,7 +32,12 @@ class MlKitLabelOcr implements LabelOcr {
       final RecognizedText result = await recognizer.processImage(InputImage.fromFilePath(imagePath));
       return LabelText(result.text, <PackTextLine>[
         for (final TextBlock block in result.blocks)
-          for (final TextLine line in block.lines) PackTextLine(line.text, line.boundingBox.height),
+          for (final TextLine line in block.lines) PackTextLine(
+            line.text,
+            line.boundingBox.height,
+            left: line.boundingBox.left,
+            top: line.boundingBox.top,
+          ),
       ]);
     } finally {
       await recognizer.close();

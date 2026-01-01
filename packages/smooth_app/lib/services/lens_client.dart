@@ -132,14 +132,8 @@ class LensClient {
     final List<BrandCandidate> out = <BrandCandidate>[];
     final String key = OwnershipNorm.normCore(r.brand);
     if (db != null && r.brand.isNotEmpty && !OwnershipNorm.stopBrands.contains(key)) {
-      LocalOwnerResult? byBrand;
-      // The model writes "Coeur de Lion"; the table has the pack's "Cœur".
-      for (final String spelling in <String>{r.brand, r.brand.replaceAll('oe', 'œ').replaceAll('Oe', 'Œ')}) {
-        byBrand = db.lookup(barcode: '', brands: spelling, countryTags: countryTags);
-        if (byBrand != null) {
-          break;
-        }
-      }
+      // "Coeur de Lion" and the pack's "Cœur de Lion" are one key (1/12).
+      final LocalOwnerResult? byBrand = db.lookup(barcode: '', brands: r.brand, countryTags: countryTags);
       // A product word read as the brand ("Tortilla") that the table has as
       // a brand owning itself is junk; a pack word with a real owner
       // ("Cointreau" -> Rémy Cointreau, "Be-Kind" -> Mars) is not (25/11).
