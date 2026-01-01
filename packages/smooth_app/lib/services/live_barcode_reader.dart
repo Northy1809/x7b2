@@ -313,6 +313,17 @@ class LiveBarcodeReader {
           if (Gs1Code.toProductCode(r.$2) case final String p when _counts(p)) (r.$1, p),
       },
     ));
+    // 18/12: zxing-cpp and Apple Vision both reading the one code in this
+    // frame open it at once. On 480 self-test runs on the phone that gave
+    // 203 right (190 in the first frame) and none wrong: every misread came
+    // from one reader only. Before, a code always waited for a second frame.
+    final Set<(String, String)> current = _frames.last.$2;
+    final Set<String> inFrame = <String>{for (final (String, String) r in current) r.$2};
+    if (inFrame.length == 1 &&
+        current.any(((String, String) r) => r.$1.startsWith('z')) &&
+        current.any(((String, String) r) => r.$1.startsWith('v'))) {
+      return inFrame.single;
+    }
     _frames.removeWhere(((DateTime, Set<(String, String)>) f) => now.difference(f.$1) > window);
     while (_frames.length > keep) {
       _frames.removeAt(0);

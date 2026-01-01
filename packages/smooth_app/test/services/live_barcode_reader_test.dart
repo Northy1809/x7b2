@@ -50,6 +50,19 @@ void main() {
     expect(q.vote(<(String, String)>[('v1', '3017620422003')], t0.add(const Duration(milliseconds: 150))), '3017620422003');
   });
 
+  test('zxing-cpp and Apple Vision agreeing in one frame open it at once (18/12)', () {
+    final LiveBarcodeReader r = reader();
+    expect(r.vote(<(String, String)>[('z1', '3017620422003'), ('v1', '3017620422003')], t0), '3017620422003');
+  });
+
+  test('one frame with two readers but two codes waits (18/12)', () {
+    final LiveBarcodeReader r = reader();
+    expect(r.vote(<(String, String)>[('z1', '3017620422003'), ('v1', '3017620422003'), ('z1', '5000112637922')], t0),
+        isNull);
+    final LiveBarcodeReader q = reader();
+    expect(q.vote(<(String, String)>[('z1', '3017620422003'), ('z3', '3017620422003')], t0), isNull);
+  });
+
   test('frames are read four ways: 3, 2, 4 times smaller and the middle', () {
     // 12 x 8 frame with 2 padding bytes a row; pixel = x + 10 * y.
     const int w = 12, h = 8, stride = 14;
