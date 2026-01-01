@@ -91,7 +91,7 @@ class LiveBarcodeReader {
       final int stride = plane.bytesPerRow;
       final int way = frames % ways;
       final bool vision = _vision;
-      final (List<String>, Lum?) read = await Isolate.run(() => readFrame(y, width, height, stride, way, forVision: vision));
+      final (List<String>, Lum?) read = await readInIsolate(y, width, height, stride, way, vision);
       final List<String> texts = <String>[...read.$1];
       final Lum? small = read.$2;
       if (small != null) {
@@ -235,7 +235,7 @@ class LiveBarcodeReader {
       final Uint8List y = frame.pixels;
       final int w = frame.width;
       final int h = frame.height;
-      final (List<String>, Lum?) read = await Isolate.run(() => readFrame(y, w, h, w, way, forVision: vision));
+      final (List<String>, Lum?) read = await readInIsolate(y, w, h, w, way, vision);
       final List<String> texts = <String>[...read.$1];
       if (read.$2 != null) {
         texts.addAll(await _visionCodes(read.$2!));
@@ -249,6 +249,22 @@ class LiveBarcodeReader {
     stop();
     return (null, maxFrames);
   }
+
+  /// [readFrame] in a new isolate. A plain (not async) function on purpose:
+  /// a closure made inside an async method can carry that method's state
+  /// (its completer) along, and Isolate.run then refuses it (9/12, phone).
+  static Future<(List<String>, Lum?)> readInIsolate(
+    final Uint8List y,
+    final int width,
+    final int height,
+    final int stride,
+    final int way,
+    final bool vision,
+  ) =>
+      Isolate.run(() => readFrame(y, width, height, stride, way, forVision: vision));
+
+  /// [stillFrame] in a new isolate (see [readInIsolate]).
+  static Future<Lum?> stillFrameInIsolate(final Uint8List bytes) => Isolate.run(() => stillFrame(bytes));
 
   /// A photo ([bytes], JPEG) as a camera frame: grey, upright, about 4000
   /// pixels on the long side like the 12 MP camera's.

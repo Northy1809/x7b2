@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -134,7 +133,7 @@ class _ScanSelfTestPageState extends State<ScanSelfTestPage> {
           item.owner = o?.owner ?? '';
           // 9/12: the live reader on the same photo, as camera frames.
           final Uint8List bytes = await file.readAsBytes();
-          final Lum? frame = await Isolate.run(() => LiveBarcodeReader.stillFrame(bytes));
+          final Lum? frame = await LiveBarcodeReader.stillFrameInIsolate(bytes);
           if (frame != null) {
             final Stopwatch lw = Stopwatch()..start();
             final (String?, int) live = await LiveBarcodeReader(onCode: (_) {}).readStill(frame);
