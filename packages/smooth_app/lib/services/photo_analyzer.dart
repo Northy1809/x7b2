@@ -194,6 +194,7 @@ class PhotoAnalyzer {
     }
     lastRun = 'barcode=${barcode ?? '-'} via=$how brands=${found.length} lines=${lines.length} ms=${watch.elapsedMilliseconds} upright=$tUpright bars=$tBars text=$tText lens=$tLens lensBrand=$lensSaw';
     debugPrint('OWNED_SCAN $lastRun');
+    lastLines = <PackTextLine>[...text.lines];
     if (found.isEmpty && barcode != null && db != null) {
       // The company that registered the barcode's GS1 prefix.
       final LocalOwnerResult? byCode = db.lookup(barcode: barcode);
@@ -218,6 +219,9 @@ class PhotoAnalyzer {
 
   /// What the last [analyze] found and how, for the log and the self-test.
   String lastRun = '';
+
+  /// 6/12: the text lines the last [analyze] read, for the self-test log.
+  List<PackTextLine> lastLines = const <PackTextLine>[];
 
   /// [path] turned upright and at most about 2400 x 3200, written next to
   /// it; null when it could not be made (the original is read then).

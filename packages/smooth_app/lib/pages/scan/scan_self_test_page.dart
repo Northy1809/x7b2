@@ -101,6 +101,7 @@ class _ScanSelfTestPageState extends State<ScanSelfTestPage> {
       final SelfTestItem item = _items[i];
       setState(() => _status = 'Reading ${i + 1} of ${_items.length}');
       final File file = File('${dir.path}/selftest_${item.file}');
+      List<PackTextLine> lastLines = const <PackTextLine>[];
       try {
         if (!file.existsSync()) {
           final http.Response r = await http
@@ -114,6 +115,7 @@ class _ScanSelfTestPageState extends State<ScanSelfTestPage> {
         item.ms = w.elapsedMilliseconds;
         item.got = a.barcode;
         item.how = analyzer.lastRun;
+        lastLines = analyzer.lastLines;
         final LocalOwnerResult? truth = db.lookup(barcode: item.code, brands: item.brands, countryTags: const <String>['en:denmark']);
         final String shown = a.barcode != null
             ? (db.lookup(barcode: a.barcode!, brands: _norm(a.barcode!) == _norm(item.code) ? item.brands : null, countryTags: const <String>['en:denmark'])?.owner ?? '')
@@ -141,6 +143,13 @@ class _ScanSelfTestPageState extends State<ScanSelfTestPage> {
       }
       _log('${item.ok == true ? 'OK  ' : 'MISS'} ${i + 1}/${_items.length} ${item.kind} ${item.file} '
           'want=${item.code} got=${item.got ?? '-'} owner="${item.owner}" ownerOk=${item.ownerOk} ms=${item.ms} ${item.how}');
+      // 6/12: what the phone's text reader saw when the owner shown was
+      // wrong (the CI reader splits logos differently).
+      if (item.ownerOk == false && !item.isBarcode && item.owner.isNotEmpty) {
+        _log('LINES ${item.file} ${jsonEncode(<Map<String, Object>>[
+          for (final PackTextLine l in lastLines) <String, Object>{'t': l.text, 'h': l.height.round(), 'x': l.left.round(), 'y': l.top.round()},
+        ])}');
+      }
       try {
         file.deleteSync();
       } catch (_) {}

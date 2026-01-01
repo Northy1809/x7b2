@@ -121,6 +121,14 @@ void main() {
         ]).map((BrandCandidate c) => c.owner.owner),
         isNot(contains('Nestlé')),
       );
+      // The Œ lost by the reader ("CEUR"): still not Nestlé.
+      expect(
+        m.match(const <PackTextLine>[
+          PackTextLine('CEUR', 300, left: 40, top: 100),
+          PackTextLine('LION', 350, left: 541, top: 1400),
+        ]).map((BrandCandidate c) => c.owner.owner),
+        isNot(contains('Nestlé')),
+      );
       // The same owner's longer brand ("Lion Bar") keeps "Lion".
       expect(
         m.match(const <PackTextLine>[

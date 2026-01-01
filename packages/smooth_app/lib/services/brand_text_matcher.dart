@@ -196,7 +196,10 @@ class BrandTextMatcher {
           continue;
         }
         final List<String> others = longer.split(' ').where((String w) => w != key && w.length >= 3).toList();
-        if (others.isEmpty || others.any(packWords.contains) || !others.every(onPack.contains)) {
+        // A letter off counts ("CEUR" for "CŒUR"): this only ever drops an
+        // answer, never adds one.
+        bool seen(final String w) => onPack.contains(w) || (w.length >= 5 && onPack.any((String t) => _oneOff(w, t)));
+        if (others.isEmpty || others.any(packWords.contains) || !others.every(seen)) {
           continue;
         }
         final String? theirs = ownerOf(longer);
@@ -221,6 +224,35 @@ class BrandTextMatcher {
       }
     }
     return out;
+  }
+
+  /// [a] and [b] differ by at most one letter (added, dropped or changed).
+  static bool _oneOff(final String a, final String b) {
+    if ((a.length - b.length).abs() > 1 || a == b) {
+      return a == b;
+    }
+    int i = 0;
+    int j = 0;
+    int edits = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] == b[j]) {
+        i++;
+        j++;
+        continue;
+      }
+      if (++edits > 1) {
+        return false;
+      }
+      if (a.length > b.length) {
+        i++;
+      } else if (b.length > a.length) {
+        j++;
+      } else {
+        i++;
+        j++;
+      }
+    }
+    return edits + (a.length - i) + (b.length - j) <= 1;
   }
 
   /// Whether [b] reads right after [a]: below it or right of it, close,
