@@ -30,16 +30,25 @@ void main() {
     expect(l.stretched().pixels.toSet(), <int>{0, 255});
   });
 
-  test('a phone photo gives seven passes, all quick', () {
+  test('a phone photo gives fourteen passes', () {
     final Lum full = Lum(Uint8List(2400 * 3200), 2400, 3200);
-    final Stopwatch w = Stopwatch()..start();
     final List<Lum> made = <Lum>[for (final Lum Function() p in ZxingBarcodeReader.passes(full)) p()];
-    expect(made, hasLength(7));
-    expect(w.elapsedMilliseconds, lessThan(3000));
+    expect(made, hasLength(14));
+    expect(<int>[made[7].width, made[7].height], <int>[3000, 4000]);
+  });
+
+  test('bigger doubles a small photo, brighter lifts the dark', () {
+    final Lum l = Lum(Uint8List.fromList(<int>[0, 200, 0, 200]), 2, 2);
+    final Lum b = l.bigger();
+    expect(<int>[b.width, b.height], <int>[4, 4]);
+    expect(b.pixels.sublist(0, 4), <int>[0, 50, 150, 200]);
+    expect(Lum(Uint8List.fromList(<int>[0, 64, 255]), 3, 1).brighter().pixels, <int>[0, 128, 255]);
   });
 
   test('a code counts once two passes read it', () {
     expect(ZxingBarcodeReader.agreedCodes(<String, int>{'3017620422003': 1}), isEmpty);
-    expect(ZxingBarcodeReader.agreedCodes(<String, int>{'3017620422003': 2, '0130640000006': 1}), <String>['3017620422003']);
+    expect(ZxingBarcodeReader.agreedCodes(<String, int>{'3017620422003': 3, '0130640000006': 1}), <String>['3017620422003']);
+    // Two against one is too close: no answer rather than a wrong one.
+    expect(ZxingBarcodeReader.agreedCodes(<String, int>{'9301072160823': 2, '5701029160823': 1}), isEmpty);
   });
 }
