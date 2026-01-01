@@ -34,12 +34,24 @@ class LiveBarcodeReader {
   int frames = 0;
   int _ms = 0;
 
+  /// The milliseconds of the last 30 frames, for the log: shows when the
+  /// phone gets hot and slows down, which the average since [start] hides.
+  int _recentMs = 0;
+
+  /// 7/12: no frame is read before this. After each frame the reader rests
+  /// as long as it worked (and at least [minGap]), so it is busy at most
+  /// half the time. Read back to back, the frames kept the phone hot.
+  DateTime _nextAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static const Duration minGap = Duration(milliseconds: 100);
+
   Future<void> start() async {
     _done = false;
     _last = null;
     _seen = 0;
     frames = 0;
     _ms = 0;
+    _recentMs = 0;
+    _nextAt = DateTime.fromMillisecondsSinceEpoch(0);
     if (_running) {
       return;
     }
@@ -62,7 +74,7 @@ class LiveBarcodeReader {
   /// For the camera's image stream; frames that come while one is being
   /// read are skipped.
   Future<void> onFrame(final CameraImage image) async {
-    if (!_running || _busy || _done) {
+    if (!_running || _busy || _done || DateTime.now().isBefore(_nextAt)) {
       return;
     }
     _busy = true;
@@ -97,9 +109,12 @@ class LiveBarcodeReader {
       );
       frames++;
       _ms += watch.elapsedMilliseconds;
+      _recentMs += watch.elapsedMilliseconds;
       if (frames == 1 || frames % 30 == 0) {
         // For the device log: proof the live picture is being read, and how fast.
-        debugPrint('OWNED_LIVE frames=$frames avgMs=${_ms ~/ frames} size=${image.width}x${image.height} read=${result.codes.length}');
+        final int recent = frames == 1 ? _recentMs : _recentMs ~/ 30;
+        debugPrint('OWNED_LIVE frames=$frames avgMs=${_ms ~/ frames} recentMs=$recent size=${image.width}x${image.height} read=${result.codes.length}');
+        _recentMs = 0;
       }
       final String? code = vote(
         <String>[
@@ -115,6 +130,8 @@ class LiveBarcodeReader {
     } catch (_) {
       // A frame that could not be read; the next one is.
     } finally {
+      final Duration worked = watch.elapsed;
+      _nextAt = DateTime.now().add(worked > minGap ? worked : minGap);
       _busy = false;
     }
   }

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -96,17 +95,33 @@ class _PhotoCameraViewState extends State<PhotoCameraView> {
         (CameraDescription c) => c.lensDirection == CameraLensDirection.back,
         orElse: () => cameras.first,
       );
-      final CameraController controller = CameraController(
+      // 23/11: the full sensor. "high" gave 1280 x 720 photos, too few
+      // pixels for the bars of a barcode a hand's width away, and closer
+      // than that the lens cannot focus.
+      // 7/12: the frames come as YUV (the reader only wants the grey Y
+      // plane: 12 MB a frame instead of 48 MB of BGRA) at 15 a second. With
+      // BGRA at 30 the phone got hot after 20 minutes and a frame took
+      // 450 ms to read instead of 80. Photos stay JPEG either way.
+      CameraController controller = CameraController(
         back,
-        // 23/11: the full sensor. "high" gave 1280 x 720 photos, too few
-        // pixels for the bars of a barcode a hand's width away, and closer
-        // than that the lens cannot focus.
         ResolutionPreset.max,
         enableAudio: false,
-        // 25/11: frames the barcode reader can use; photos stay JPEG.
-        imageFormatGroup: Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.yuv420,
+        fps: 15,
+        imageFormatGroup: ImageFormatGroup.yuv420,
       );
-      await controller.initialize();
+      try {
+        await controller.initialize();
+      } on CameraException {
+        // A camera without that frame rate: its own then.
+        await controller.dispose();
+        controller = CameraController(
+          back,
+          ResolutionPreset.max,
+          enableAudio: false,
+          imageFormatGroup: ImageFormatGroup.yuv420,
+        );
+        await controller.initialize();
+      }
       if (!mounted || !_visible) {
         await controller.dispose();
         return;
