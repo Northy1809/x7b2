@@ -199,7 +199,14 @@ class BrandTextMatcher {
         // A letter off counts ("CEUR" for "CŒUR"): this only ever drops an
         // answer, never adds one.
         bool seen(final String w) => onPack.contains(w) || (w.length >= 5 && onPack.any((String t) => _oneOff(w, t)));
-        if (others.isEmpty || others.any(packWords.contains) || !others.every(seen)) {
+        final bool allSeen = others.isNotEmpty && !others.any(packWords.contains) && others.every(seen);
+        // 6/12: the phone's reader did not read "CŒUR" at all, only a small
+        // "DE" set into the big "LION": the word before the brand's own,
+        // printed right by it, tells it is part of the longer brand.
+        final List<String> parts = longer.split(' ');
+        final int at = parts.indexOf(key);
+        final bool prevNear = at > 0 && _wordNear(lines, words, key, parts[at - 1]);
+        if (!allSeen && !prevNear) {
           continue;
         }
         final String? theirs = ownerOf(longer);
@@ -224,6 +231,36 @@ class BrandTextMatcher {
       }
     }
     return out;
+  }
+
+  /// A line that is just [key] has a line ending in [prev] right by it:
+  /// over, under or inside its height, within a few letters sideways.
+  static bool _wordNear(
+    final List<PackTextLine> lines,
+    final List<String> Function(PackTextLine) words,
+    final String key,
+    final String prev,
+  ) {
+    for (final PackTextLine a in lines) {
+      final List<String> wa = words(a);
+      if (wa.length != 1 || OwnershipNorm.normCore(wa.single) != key || !a.placed) {
+        continue;
+      }
+      for (final PackTextLine b in lines) {
+        if (identical(a, b) || !b.placed) {
+          continue;
+        }
+        final List<String> wb = words(b);
+        if (wb.isEmpty || wb.last != prev) {
+          continue;
+        }
+        final double big = math.max(a.height, b.height);
+        if ((b.top - a.top).abs() < big * 1.2 && (b.left - a.left).abs() < big * 4) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// [a] and [b] differ by at most one letter (added, dropped or changed).

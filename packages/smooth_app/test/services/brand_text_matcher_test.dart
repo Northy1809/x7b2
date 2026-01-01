@@ -129,6 +129,20 @@ void main() {
         ]).map((BrandCandidate c) => c.owner.owner),
         isNot(contains('Nestlé')),
       );
+      // 6/12: what the phone's reader really gave (no "CŒUR" at all).
+      expect(
+        m.match(const <PackTextLine>[
+          PackTextLine('CAMEMB ABERT', 455, left: 501, top: -1),
+          PackTextLine('177', 147, left: 1660, top: 587),
+          PackTextLine('F', 236, left: 979, top: 803),
+          PackTextLine('D', 71, left: 1457, top: 862),
+          PackTextLine('DE', 63, left: 964, top: 1104),
+          PackTextLine('LION', 517, left: 447, top: 1077),
+          PackTextLine('FROMAGERIE', 44, left: 1537, top: 1239),
+          PackTextLine('DE DUCEY', 40, left: 1569, top: 1296),
+        ]).map((BrandCandidate c) => c.owner.owner),
+        isNot(contains('Nestlé')),
+      );
       // The same owner's longer brand ("Lion Bar") keeps "Lion".
       expect(
         m.match(const <PackTextLine>[
