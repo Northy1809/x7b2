@@ -1,7 +1,9 @@
 name: o
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [t]
+    paths: [ci/ocr.swift, .github/workflows/o.yml]
 
 jobs:
   o:
