@@ -1,0 +1,17 @@
+name: o
+
+on:
+  workflow_dispatch:
+
+jobs:
+  o:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc -O ci/ocr.swift -o ocr
+      - run: ./ocr . > ocr.jsonl; wc -l ocr.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: o
+          path: ocr.jsonl
