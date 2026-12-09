@@ -1,0 +1,19 @@
+name: l
+
+on:
+  push:
+    branches: [t]
+    paths: [ci/live.swift, .github/workflows/l.yml]
+
+jobs:
+  l:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: swiftc -O ci/live.swift -o live
+      - run: ./live . > live.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: l
+          path: live.txt
